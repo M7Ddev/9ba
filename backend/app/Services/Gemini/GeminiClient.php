@@ -25,11 +25,14 @@ class GeminiClient
      * Send one generateContent request.
      *
      * @param  array<string, mixed>  $payload  The full request body.
+     * @param  int|null  $timeout  Seconds to wait; defaults to gemini.timeout.
+     *                             Image calls pass a longer one — see
+     *                             gemini.vision_timeout.
      * @return array<string, mixed> The decoded response body.
      *
      * @throws AgentException
      */
-    public function generateContent(array $payload): array
+    public function generateContent(array $payload, ?int $timeout = null): array
     {
         $apiKey = config('gemini.api_key');
 
@@ -41,6 +44,11 @@ class GeminiClient
         $model = config('gemini.model');
         $url = rtrim(config('gemini.base_url'), '/')."/models/{$model}:generateContent";
 
+        // Round-trip timing. One recipe chains several calls, so when the app
+        // feels slow the useful question is "how many calls, and how long was
+        // each" — which is invisible without this.
+        $startedAt = microtime(true);
+
         try {
             $response = Http::withHeaders([
                 // Header auth keeps the key out of the URL, so it never lands
@@ -49,7 +57,7 @@ class GeminiClient
                 'Content-Type' => 'application/json',
             ])
                 ->withOptions($this->transportOptions())
-                ->timeout(config('gemini.timeout'))
+                ->timeout($timeout ?? config('gemini.timeout'))
                 // Retry only transient failures; a 400/404 will never succeed.
                 ->retry(config('gemini.retries'), 400, function (Throwable $e) {
                     return $e instanceof ConnectionException
@@ -61,9 +69,12 @@ class GeminiClient
             // Covers DNS failure, refused connection and read timeout.
             $timedOut = str_contains(strtolower($e->getMessage()), 'timed out');
 
+            // Logged with its duration too: a call that gave up is exactly the
+            // one worth timing, since it is what the user felt as "slow".
             throw new AgentException(
                 $timedOut ? 'TIMEOUT' : 'NETWORK',
-                'Could not reach Gemini: '.$e->getMessage(),
+                'Could not reach Gemini after '
+                    .(int) round((microtime(true) - $startedAt) * 1000).'ms: '.$e->getMessage(),
                 504,
                 $e,
             );
@@ -72,6 +83,11 @@ class GeminiClient
         if ($response->failed()) {
             throw $this->mapHttpError($response->status(), (string) $response->body());
         }
+
+        Log::debug('Gemini round trip', [
+            'model' => $model,
+            'ms' => (int) round((microtime(true) - $startedAt) * 1000),
+        ]);
 
         $decoded = $response->json();
 
@@ -88,6 +104,14 @@ class GeminiClient
      * Forcing IPv4 matters on networks that advertise IPv6 but black-hole it:
      * cURL picks the AAAA record, the connection opens, and then nothing ever
      * arrives — every call dies at the timeout with "0 bytes received".
+     *
+     * Only IPv4 forcing lives here. CURLOPT_LOW_SPEED_LIMIT looks like the right
+     * tool for Gemini's stalls — abort a dead transfer without punishing a slow
+     * one — but it is measured against cURL's rolling transfer rate, which the
+     * bytes we just uploaded inflate. Measured against a socket that accepts and
+     * never answers: a window set to 3s aborted at 3.1s with an empty body and at
+     * 9.1s once the body was a bag photo. A limit that silently triples is worse
+     * than no limit, so the plain timeouts do this job instead.
      *
      * @return array<string, mixed>
      */

@@ -104,6 +104,38 @@ class GeminiAgent
     }
 
     /**
+     * The order in which to execute one turn's tool calls.
+     *
+     * Returns indices into $calls. get_bean_profile comes first because the grind
+     * and ratio guards validate the model's arguments against the profile it
+     * returns; the rest keep the order the model asked in.
+     *
+     * @param  list<array<string, mixed>>  $calls
+     * @return list<int>
+     */
+    private function executionOrder(array $calls): array
+    {
+        $indices = array_keys($calls);
+
+        // The index is part of the sort key, so equal-ranked calls stay in the
+        // order the model listed them rather than an arbitrary one.
+        usort($indices, fn (int $a, int $b) => [$this->toolRank($calls[$a]), $a]
+            <=> [$this->toolRank($calls[$b]), $b]);
+
+        return $indices;
+    }
+
+    /**
+     * 0 for a tool whose result other tools are checked against, 1 otherwise.
+     *
+     * @param  array<string, mixed>  $call
+     */
+    private function toolRank(array $call): int
+    {
+        return ($call['functionCall']['name'] ?? '') === 'get_bean_profile' ? 0 : 1;
+    }
+
+    /**
      * The grind adjustment is dictated by the processing method, not chosen by
      * the model. Naturals extract fast and need a coarser grind; asking for finer
      * is simply wrong, however confidently it is proposed.
@@ -227,18 +259,30 @@ class GeminiAgent
             "- Grinder: {$setup['grinder']}",
             "- User id for history lookup: {$setup['client_id']}",
             '',
-            'Steps:',
-            '1. Call get_brew_history with the user id above, to see how their past brews tasted.',
-            '2. Call get_bean_profile for this origin, process and roast.',
-            '3. Call get_grind_setting for their grinder and brew method, passing the grind adjustment',
-            '   the bean profile asked for.',
-            '4. Take the profile\'s recommended_ratio, adjust it only if the taste preference or the',
-            '   history requires, and pass it to calculate_brew_ratio — including the serve style',
-            '   above, so the ice split is calculated for you.',
-            '5. Return the JSON recipe, using the profile\'s recommended_temp_c, the grinder\'s click',
-            '   range in `grind_clicks`, and the grind texture in `grind_size`.',
-            '   For an iced brew, the steps MUST pour only `brew_water_ml`, not the full water amount,',
-            '   and must start by putting `ice_grams` of ice in the vessel. Follow the tool\'s serve_note.',
+            // Grouped into three turns rather than listed as five steps. Every
+            // turn is a separate network round trip, and calls that do not feed
+            // each other have no reason to be in separate turns — asking for one
+            // tool at a time made the user wait for five.
+            'Do this in THREE turns. In turns 1 and 2 request BOTH tools in the same turn:',
+            'they do not depend on each other, and a turn you do not need is a delay the',
+            'user sits through.',
+            '',
+            'Turn 1 — both of these at once:',
+            '  - get_brew_history with the user id above, to see how their past brews tasted.',
+            '  - get_bean_profile for this origin, process and roast.',
+            '',
+            'Turn 2 — both of these at once, using the profile from turn 1:',
+            '  - get_grind_setting for their grinder and brew method, passing the grind',
+            '    adjustment the bean profile asked for.',
+            '  - calculate_brew_ratio with the profile\'s recommended_ratio, adjusted only if',
+            '    the taste preference or the history requires — and include the serve style',
+            '    above, so the ice split is calculated for you.',
+            '',
+            'Turn 3 — return the JSON recipe, using the profile\'s recommended_temp_c, the',
+            'grinder\'s click range in `grind_clicks`, and the grind texture in `grind_size`.',
+            'For an iced brew, the steps MUST pour only `brew_water_ml`, not the full water',
+            'amount, and must start by putting `ice_grams` of ice in the vessel. Follow the',
+            'tool\'s serve_note.',
             '',
             $this->languageDirective($language),
         ]);
@@ -408,7 +452,7 @@ class GeminiAgent
                 ],
             ]],
             'generationConfig' => ['temperature' => 0.1],
-        ]);
+        ], config('gemini.vision_timeout'));
 
         $parsed = $this->decodeJson($this->concatText($this->extractParts($response)));
 
@@ -509,10 +553,18 @@ class GeminiAgent
             $contents[] = ['role' => 'model', 'parts' => $parts];
 
             // ...then answer every call it made, executing the real PHP function.
-            $responseParts = [];
-            foreach ($calls as $call) {
-                $name = $call['functionCall']['name'];
-                $args = $call['functionCall']['args'] ?? [];
+            //
+            // Executed in dependency order rather than the order the model listed
+            // them in. get_bean_profile produces the profile that enforceRatio()
+            // and enforceGrindAdjustment() check the model's arguments against,
+            // and both guards go quiet when they have no profile to check — so
+            // running a dependent call first would skip enforcement in silence.
+            // That is not hypothetical now that the prompt asks for calls to be
+            // batched: within one turn the order is the model's choice.
+            $results = [];
+            foreach ($this->executionOrder($calls) as $index) {
+                $name = $calls[$index]['functionCall']['name'];
+                $args = $calls[$index]['functionCall']['args'] ?? [];
 
                 $result = $this->callTool($name, $args, $profile, $setup);
 
@@ -526,12 +578,16 @@ class GeminiAgent
 
                 Log::debug('Tool call executed', ['tool' => $name, 'args' => $args, 'result' => $result]);
 
-                $responseParts[] = [
+                $results[$index] = [
                     'functionResponse' => ['name' => $name, 'response' => $result],
                 ];
             }
 
-            $contents[] = ['role' => 'user', 'parts' => $responseParts];
+            // Answers go back in the order the model asked, whatever order they
+            // ran in, so the transcript reads as a straight reply to its turn.
+            ksort($results);
+
+            $contents[] = ['role' => 'user', 'parts' => array_values($results)];
         }
 
         // Unreachable: the loop either returns or throws above.

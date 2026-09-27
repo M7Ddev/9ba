@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Brew;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -144,6 +145,72 @@ class RecipeApiTest extends TestCase
             return $profile !== null
                 && $profile['recommended_temp_c'] === 93
                 && $profile['recommended_ratio'] === '1:16.5';
+        });
+    }
+
+    /**
+     * The prompt asks the model to batch independent tool calls, which means a
+     * single turn can contain get_grind_setting *before* get_bean_profile. The
+     * grind guard reads the profile, and returns its argument untouched when it
+     * has no profile — so if the calls ran in the listed order, a wrong grind
+     * adjustment would sail through with no profile to contradict it.
+     */
+    public function test_the_grind_guard_holds_when_both_tools_arrive_in_one_turn(): void
+    {
+        Http::fake([
+            '*' => Http::sequence()
+                // One turn, two calls, the dependent one listed first — and it
+                // asks to grind finer, which is wrong for a natural.
+                ->push(['candidates' => [[
+                    'content' => ['role' => 'model', 'parts' => [
+                        ['functionCall' => ['name' => 'get_grind_setting', 'args' => [
+                            'grinder' => 'Comandante C40', 'method' => 'V60', 'adjustment' => 'finer',
+                        ]]],
+                        ['functionCall' => ['name' => 'get_bean_profile', 'args' => [
+                            'origin' => 'Ethiopia', 'process' => 'Natural', 'roast' => 'Medium',
+                        ]]],
+                    ]],
+                ]]])
+                ->push($this->recipeTurn()),
+        ]);
+
+        $this->postJson('/api/recipes/generate', array_merge(self::SETUP, [
+            'process' => 'Natural',
+            'grinder' => 'Comandante C40',
+        ]))->assertOk();
+
+        Http::assertSent(function ($request) {
+            $parts = data_get($request->data(), 'contents.2.parts');
+
+            if ($parts === null) {
+                return false;
+            }
+
+            // Replies come back in the order asked, so the grind result is first.
+            $grind = data_get($parts, '0.functionResponse.response');
+
+            return data_get($parts, '0.functionResponse.name') === 'get_grind_setting'
+                // Corrected to the profile's requirement, not the model's request.
+                && $grind['adjustment'] === 'coarser'
+                // V60 on a C40 is 20-26 with a step of 2, so coarser is 22-28.
+                && $grind['clicks_min'] === 22.0
+                && $grind['clicks_max'] === 28.0;
+        });
+    }
+
+    public function test_the_prompt_asks_for_the_independent_lookups_in_one_turn(): void
+    {
+        Http::fake(['*' => Http::sequence()->push($this->recipeTurn())]);
+
+        $this->postJson('/api/recipes/generate', self::SETUP)->assertOk();
+
+        Http::assertSent(function ($request) {
+            $prompt = data_get($request->data(), 'contents.0.parts.0.text', '');
+
+            // Round trips are the dominant cost of a recipe, so the instruction
+            // to batch is load-bearing rather than cosmetic.
+            return str_contains($prompt, 'THREE turns')
+                && str_contains($prompt, 'BOTH tools in the same turn');
         });
     }
 
@@ -712,6 +779,44 @@ class RecipeApiTest extends TestCase
 
         // Weak must not be described as an extraction fault at all.
         $this->assertStringNotContainsString('under-extraction', $prompts['weak']);
+    }
+
+    /**
+     * Regression: the brew log is what makes feedback possible, and a blank
+     * water amount silently broke it.
+     *
+     * amount_ml became optional, but the column is NOT NULL. The insert failed,
+     * logBrew swallowed the exception and returned null, the response carried no
+     * brew_id, and every feedback button then did nothing — with no error
+     * anywhere the user could see.
+     */
+    public function test_a_recipe_with_no_stated_amount_is_still_logged(): void
+    {
+        Http::fake(['*' => Http::response($this->recipeTurn())]);
+
+        $setup = self::SETUP;
+        unset($setup['amount_ml']);          // the user left it blank
+
+        $response = $this->postJson('/api/recipes/generate', array_merge($setup, [
+            'client_id' => 'blank-amount',
+        ]))->assertOk();
+
+        // Without an id the frontend cannot attach a rating to anything.
+        $brewId = $response->json('brew_id');
+        $this->assertNotNull($brewId, 'the brew must be logged so feedback can reference it');
+
+        // And the logged volume is the resolved one, not null or zero.
+        $brew = Brew::find($brewId);
+        $this->assertNotNull($brew);
+        $this->assertGreaterThan(0, $brew->amount_ml);
+
+        // The whole point: the rating now lands.
+        $this->postJson("/api/brews/{$brewId}/feedback", [
+            'feedback' => 'sour',
+            'client_id' => 'blank-amount',
+        ])->assertOk();
+
+        $this->assertSame('sour', $brew->fresh()->feedback);
     }
 
     public function test_health_reports_configuration_without_leaking_the_key(): void

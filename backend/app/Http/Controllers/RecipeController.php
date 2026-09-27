@@ -140,7 +140,12 @@ class RecipeController extends Controller
                 'origin' => $setup['origin'],
                 'process' => $setup['process'],
                 'grinder' => $setup['grinder'] ?? null,
-                'amount_ml' => $setup['amount_ml'],
+                // The RESOLVED volume, not the raw input. The user may have left
+                // the amount blank and had it derived, in which case
+                // $setup['amount_ml'] is null — and this column is NOT NULL.
+                // That silently failed the insert, which cost the brew its id,
+                // which stopped feedback being recordable at all.
+                'amount_ml' => (int) round($recipe['water_ml'] ?? $setup['amount_ml'] ?? 0),
                 'taste' => $setup['taste'],
                 'recipe' => $recipe,
             ])->id;
