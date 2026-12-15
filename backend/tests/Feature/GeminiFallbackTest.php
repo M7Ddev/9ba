@@ -113,7 +113,41 @@ class GeminiFallbackTest extends TestCase
         } catch (AgentException $e) {
             $this->assertSame('SERVER', $e->errorCode);
         }
+        $this->assertSame(['usual', 'spare', 'usual'], $this->asked());
+    }
+
+    public function test_it_takes_turns_while_both_are_overloaded(): void
+    {
+        config(['gemini.retries' => 6]);
+        $this->models([
+            'usual' => Http::sequence()->pushStatus(503)->pushStatus(503)->push(['from' => 'usual']),
+            'spare' => Http::sequence()->pushStatus(503)->pushStatus(503),
+        ]);
+
+        $this->assertSame(['from' => 'usual'], $this->ask());
+        $this->assertSame(['usual', 'spare', 'usual', 'spare', 'usual'], $this->asked());
+    }
+
+    public function test_used_up_quotas_are_not_hammered(): void
+    {
+        $this->models(['usual' => Http::response([], 429), 'spare' => Http::response([], 429)]);
+
+        try {
+            $this->ask();
+            $this->fail('No quota left.');
+        } catch (AgentException $e) {
+            $this->assertSame('RATE_LIMIT', $e->errorCode);
+        }
         $this->assertSame(['usual', 'spare'], $this->asked());
+    }
+
+    public function test_no_attempt_starts_once_the_time_is_up(): void
+    {
+        config(['gemini.call_budget' => 0]);
+        $this->models(['usual' => Http::response([], 503), 'spare' => Http::response([])]);
+
+        $this->expectException(AgentException::class);
+        $this->ask();
     }
 
     public function test_without_a_spare_the_usual_model_is_retried(): void

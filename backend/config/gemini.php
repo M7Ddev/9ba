@@ -91,10 +91,13 @@ return [
     'force_ipv4' => filter_var(env('GEMINI_FORCE_IPV4', true), FILTER_VALIDATE_BOOL),
 
     /*
-     | Attempts per call on transient failures, including the first: the usual
-     | model once, then the fallback.
+     | Attempts per call, taking turns between the two models. Both can be
+     | overloaded at once: measured live, two recipes in three needed a third
+     | attempt. A 503 comes back at once, so most attempts cost little; the
+     | budget (seconds, after which no new attempt starts) bounds the rest.
      */
-    'retries' => (int) env('GEMINI_RETRIES', 3),
+    'retries' => (int) env('GEMINI_ATTEMPTS', 6),
+    'call_budget' => (int) env('GEMINI_CALL_BUDGET', 32),
 
     /*
     |--------------------------------------------------------------------------

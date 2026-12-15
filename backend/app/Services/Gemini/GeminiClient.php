@@ -51,11 +51,14 @@ class GeminiClient
         $model = $hasFallback && $this->primaryIsStruggling() ? $fallback : $primary;
         $attempts = max(1, (int) config('gemini.retries'));
         $firstError = null;
+        // Models that can still succeed if asked again.
+        $usable = $hasFallback ? [$primary, $fallback] : [$primary];
+        $giveUpAt = microtime(true) + (int) config('gemini.call_budget');
 
         for ($attempt = 1; $attempt <= $attempts; $attempt++) {
             $seconds = $timeout ?? (int) config('gemini.timeout');
             if ($model === $fallback) {
-                // Nothing left to switch to, so a slow answer is worth waiting for.
+                // Used when the usual model is already slow, so wait a bit longer.
                 $seconds = max($seconds, (int) config('gemini.fallback_timeout'));
             }
 
@@ -84,24 +87,32 @@ class GeminiClient
                     'ms' => (int) round((microtime(true) - $startedAt) * 1000),
                 ]);
 
-                $busy = in_array($e->errorCode, ['TIMEOUT', 'NETWORK', 'SERVER'], true);
-
-                if ($hasFallback && $model === $primary && ($busy || $e->errorCode === 'RATE_LIMIT')) {
+                if ($model === $primary && in_array($e->errorCode, ['TIMEOUT', 'NETWORK', 'SERVER', 'RATE_LIMIT'], true)) {
                     $this->rememberStruggle();
-                    $model = $fallback;
-
-                    continue;
                 }
 
-                // A 400 or 404 will never succeed, and neither will an
-                // immediate retry against a used-up quota.
-                if (! $busy) {
+                if (! in_array($e->errorCode, ['TIMEOUT', 'NETWORK', 'SERVER'], true)) {
+                    // A bad request fails on any model; a quota or a retired
+                    // model only rules out this one.
+                    $usable = $model === $primary && $e->errorCode !== 'RATE_LIMIT'
+                        ? []
+                        : array_values(array_diff($usable, [$model]));
+                }
+
+                if ($usable === [] || microtime(true) >= $giveUpAt) {
                     break;
                 }
 
-                if ($e->errorCode !== 'TIMEOUT' && $attempt < $attempts) {
-                    Sleep::for(400)->milliseconds();
+                // Overload comes and goes on each model separately, so take turns.
+                $other = array_values(array_diff($usable, [$model]));
+                $next = $other[0] ?? $usable[0];
+
+                // Both have failed, or there is only one: give it a moment.
+                if ($e->errorCode !== 'TIMEOUT' && $attempt < $attempts && ($attempt > 1 || $next === $model)) {
+                    Sleep::for(400 * $attempt)->milliseconds();
                 }
+
+                $model = $next;
             }
         }
 
