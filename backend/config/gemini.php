@@ -33,31 +33,37 @@ return [
     'base_url' => env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta'),
 
     /*
-     | Seconds to wait for a single Gemini call before giving up.
+     | The model to switch to when the one above times out, errors or hits its
+     | quota (each model has its own). Blank disables it.
      |
-     | Much shorter than it used to be (25s), because when Gemini stalls it sends
-     | no bytes at all and never recovers — waiting longer only makes the user
-     | wait longer, and then still fails.
-     |
-     | It cannot go much lower, and the floor is higher than it looks:
-     | generateContent does not stream, so the whole body arrives in one burst at
-     | the end and the model composing an answer is indistinguishable from a dead
-     | connection. This has to clear the slowest legitimate answer or healthy
-     | calls get killed and retried, which on a free-tier key wastes quota as well
-     | as time. Measured worst case for the longest generation the app asks for (a
-     | full recipe, steps and prose): 3.1s in English, 4.5s in Arabic — Arabic
-     | being the one that matters, as the default and the less efficient to
-     | tokenise. 10s leaves about 5.5s of headroom.
-     |
-     | Streaming via streamGenerateContent is what would let this drop to 2-3s: a
-     | stall would then be unmistakable, because bytes would be arriving all along.
-     |
-     | Keep this comfortably under PHP's max_execution_time (30s by default on
-     | the `artisan serve` dev server). If the HTTP timeout is the longer of the
-     | two, PHP kills the process first and you get an opaque fatal error
-     | instead of our clean TIMEOUT response.
+     | Measured 2026-12-15, while users were seeing TIMEOUT: the usual model
+     | took 5-11s to start answering, returned 503 "high demand", and sometimes
+     | never answered; over the same minutes this one answered 12 of 12 calls in
+     | 2.2-4.8s. Overload is per model, so retrying the same one mostly fails
+     | again. Not a "-latest" alias, which could point at the same model.
      */
-    'timeout' => (int) env('GEMINI_TIMEOUT', 10),
+    'fallback_model' => env('GEMINI_FALLBACK_MODEL', 'gemini-3.1-flash-lite'),
+
+    /* Seconds to wait for the fallback: a bit longer, as there is nowhere left to go. */
+    'fallback_timeout' => (int) env('GEMINI_FALLBACK_TIMEOUT', 12),
+
+    /* An answer this slow also counts as struggling: the next call switches. */
+    'slow_seconds' => (float) env('GEMINI_SLOW_SECONDS', 5),
+
+    /* Minutes to keep using the fallback before trying the usual model again. */
+    'fallback_minutes' => (int) env('GEMINI_FALLBACK_MINUTES', 5),
+
+    /*
+     | Seconds to wait for the usual model before switching to the fallback.
+     |
+     | generateContent does not stream, so a model composing an answer looks the
+     | same as one that will never reply. Healthy answers take 1-5s; past 8s the
+     | fallback is the quicker way to a recipe.
+     |
+     | One recipe's calls must fit inside request_time_limit below, or PHP kills
+     | the process and the user gets an opaque error instead of TIMEOUT.
+     */
+    'timeout' => (int) env('GEMINI_TIMEOUT', 8),
 
     /*
      | Seconds to wait for a bag-scan call.
@@ -85,12 +91,8 @@ return [
     'force_ipv4' => filter_var(env('GEMINI_FORCE_IPV4', true), FILTER_VALIDATE_BOOL),
 
     /*
-     | Attempts on transient (5xx / connection) failures, including the first.
-     |
-     | Three, to bound the worst case. Stalls are independent, so a fresh attempt
-     | almost always succeeds at once and a second retry is rarely needed — but
-     | each one that is needed costs a full stall window, so allowing more just
-     | raises the ceiling on how long a user can be left waiting.
+     | Attempts per call on transient failures, including the first: the usual
+     | model once, then the fallback.
      */
     'retries' => (int) env('GEMINI_RETRIES', 3),
 

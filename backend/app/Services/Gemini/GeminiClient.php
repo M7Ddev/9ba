@@ -4,13 +4,14 @@ namespace App\Services\Gemini;
 
 use App\Exceptions\AgentException;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Throwable;
+use Illuminate\Support\Sleep;
 
 /**
- * Transport layer: one HTTP call to Gemini's generateContent endpoint.
+ * Transport layer: one answer from Gemini's generateContent endpoint, from a
+ * second model when the usual one is overloaded.
  *
  * This class knows nothing about coffee. Its only jobs are to send a request
  * with the API key attached and to turn every possible failure into an
@@ -21,8 +22,10 @@ use Throwable;
  */
 class GeminiClient
 {
+    private const STRUGGLING = 'gemini.primary_struggling';
+
     /**
-     * Send one generateContent request.
+     * Get one generateContent answer, retrying only what can succeed later.
      *
      * @param  array<string, mixed>  $payload  The full request body.
      * @param  int|null  $timeout  Seconds to wait; defaults to gemini.timeout.
@@ -41,40 +44,99 @@ class GeminiClient
             throw new AgentException('MISSING_KEY', 'GEMINI_API_KEY is not set in backend/.env', 500);
         }
 
-        $model = config('gemini.model');
-        $url = rtrim(config('gemini.base_url'), '/')."/models/{$model}:generateContent";
+        $primary = (string) config('gemini.model');
+        $fallback = (string) config('gemini.fallback_model');
+        $hasFallback = $fallback !== '' && $fallback !== $primary;
 
-        // Round-trip timing. One recipe chains several calls, so when the app
-        // feels slow the useful question is "how many calls, and how long was
-        // each" — which is invisible without this.
+        $model = $hasFallback && $this->primaryIsStruggling() ? $fallback : $primary;
+        $attempts = max(1, (int) config('gemini.retries'));
+        $firstError = null;
+
+        for ($attempt = 1; $attempt <= $attempts; $attempt++) {
+            $seconds = $timeout ?? (int) config('gemini.timeout');
+            if ($model === $fallback) {
+                // Nothing left to switch to, so a slow answer is worth waiting for.
+                $seconds = max($seconds, (int) config('gemini.fallback_timeout'));
+            }
+
+            $startedAt = microtime(true);
+
+            try {
+                $answer = $this->attempt($model, $payload, $seconds);
+
+                // It answered, but a recipe is three of these in a row.
+                if ($hasFallback && $model === $primary
+                    && microtime(true) - $startedAt >= config('gemini.slow_seconds')) {
+                    $this->rememberStruggle();
+                }
+
+                return $answer;
+            } catch (AgentException $e) {
+                // What went wrong first is the real problem; a later failure may
+                // only be about the fallback.
+                $firstError ??= $e;
+
+                // Without this line a failed recipe leaves no trace at all.
+                Log::warning('Gemini attempt failed', [
+                    'model' => $model,
+                    'attempt' => $attempt,
+                    'error' => $e->errorCode,
+                    'ms' => (int) round((microtime(true) - $startedAt) * 1000),
+                ]);
+
+                $busy = in_array($e->errorCode, ['TIMEOUT', 'NETWORK', 'SERVER'], true);
+
+                if ($hasFallback && $model === $primary && ($busy || $e->errorCode === 'RATE_LIMIT')) {
+                    $this->rememberStruggle();
+                    $model = $fallback;
+
+                    continue;
+                }
+
+                // A 400 or 404 will never succeed, and neither will an
+                // immediate retry against a used-up quota.
+                if (! $busy) {
+                    break;
+                }
+
+                if ($e->errorCode !== 'TIMEOUT' && $attempt < $attempts) {
+                    Sleep::for(400)->milliseconds();
+                }
+            }
+        }
+
+        throw $firstError;
+    }
+
+    /**
+     * One request to one model.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     *
+     * @throws AgentException
+     */
+    private function attempt(string $model, array $payload, int $seconds): array
+    {
         $startedAt = microtime(true);
 
         try {
             $response = Http::withHeaders([
                 // Header auth keeps the key out of the URL, so it never lands
                 // in access logs or proxy history.
-                'x-goog-api-key' => $apiKey,
+                'x-goog-api-key' => config('gemini.api_key'),
                 'Content-Type' => 'application/json',
             ])
                 ->withOptions($this->transportOptions())
-                ->timeout($timeout ?? config('gemini.timeout'))
-                // Retry only transient failures; a 400/404 will never succeed.
-                ->retry(config('gemini.retries'), 400, function (Throwable $e) {
-                    return $e instanceof ConnectionException
-                        || ($e instanceof RequestException
-                            && $e->response->serverError());
-                }, throw: false)
-                ->post($url, $payload);
+                ->timeout($seconds)
+                ->post(rtrim(config('gemini.base_url'), '/')."/models/{$model}:generateContent", $payload);
         } catch (ConnectionException $e) {
             // Covers DNS failure, refused connection and read timeout.
             $timedOut = str_contains(strtolower($e->getMessage()), 'timed out');
 
-            // Logged with its duration too: a call that gave up is exactly the
-            // one worth timing, since it is what the user felt as "slow".
             throw new AgentException(
                 $timedOut ? 'TIMEOUT' : 'NETWORK',
-                'Could not reach Gemini after '
-                    .(int) round((microtime(true) - $startedAt) * 1000).'ms: '.$e->getMessage(),
+                'Could not reach Gemini: '.$e->getMessage(),
                 504,
                 $e,
             );
@@ -84,6 +146,8 @@ class GeminiClient
             throw $this->mapHttpError($response->status(), (string) $response->body());
         }
 
+        // One recipe chains several calls, so when the app feels slow the useful
+        // question is "how many calls, and how long was each".
         Log::debug('Gemini round trip', [
             'model' => $model,
             'ms' => (int) round((microtime(true) - $startedAt) * 1000),
@@ -96,6 +160,23 @@ class GeminiClient
         }
 
         return $decoded;
+    }
+
+    /**
+     * Whether the usual model failed a moment ago, for anyone. Overload lasts
+     * minutes, and a recipe needs three calls: finding out again on each would
+     * cost the user the full timeout every time.
+     *
+     * The cache is an optimisation, so a broken one must not break recipes.
+     */
+    private function primaryIsStruggling(): bool
+    {
+        return rescue(fn () => Cache::has(self::STRUGGLING), false, false);
+    }
+
+    private function rememberStruggle(): void
+    {
+        rescue(fn () => Cache::put(self::STRUGGLING, true, (int) config('gemini.fallback_minutes') * 60), null, false);
     }
 
     /**

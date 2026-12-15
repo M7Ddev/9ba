@@ -87,3 +87,28 @@ test('translates the grinder setting', () => {
   assert.equal(parseGrindLabel('حوالي 20 نقرة', t), null);
   assert.equal(parseGrindLabel('', t), null);
 });
+
+test('reads the fallback model\'s wording', () => {
+  const { phases, end } = buildTimeline(
+    [
+      'ضع 120 جرام من الثلج في الإبريق قبل البدء.',
+      '0:00 - صب 40 مل من الماء الساخن لترطيب القهوة (الترطيب) واتركها لمدة 30 ثانية.',
+      '0:30 - صب الماء تدريجياً حتى تصل إلى 110 مل.',
+      '1:15 - صب الكمية المتبقية حتى تصل إلى 180 مل.',
+      '2:30 - انتهي من التحضير وتأكد من ذوبان الثلج بالكامل.',
+    ],
+    '3:00',
+    180,
+  );
+
+  assert.deepEqual(phases.map((phase) => phase.start), [0, 30, 75, 150]);
+  assert.deepEqual(phases.map((phase) => phase.pour), [
+    { kind: 'add', amount: 40 },
+    { kind: 'until', amount: 110 },
+    { kind: 'until', amount: 180 },
+    null,
+  ]);
+  assert.equal(end, 180);
+  assert.deepEqual(parsePour('1:30 - أكمل الصب تدريجياً حتى تصل إلى إجمالي 300 مل.', 300), { kind: 'until', amount: 300 });
+  assert.deepEqual(parsePour('2:00 - Pour to the final 300 ml total.', 300), { kind: 'until', amount: 300 });
+});

@@ -84,6 +84,10 @@ RUN composer dump-autoload --optimize --classmap-authoritative \
     && mkdir -p storage/framework/{cache,sessions,views} storage/logs database \
     && chown -R www-data:www-data storage bootstrap/cache database
 
+# Log to the container's output, which is what the host shows and keeps. A file
+# in the container is unreadable from outside and lost on every deploy.
+ENV LOG_STACK=stderr
+
 # The port is decided at runtime by the entrypoint, which honours $PORT so the
 # image works on hosts that assign one. 8080 is only the fallback.
 EXPOSE 8080

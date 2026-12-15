@@ -905,6 +905,12 @@ class GeminiAgent
                 '- If a tool reports an adjustment_note, mention it briefly in `notes`.',
                 '- Water temperature must sit in the SCA range of 90-96 C (espresso: 90-94 C).',
                 '- Adapt grind size, temperature and timing to the brew method and roast level.',
+                // The brew timer reads these two; models left to themselves
+                // often write "wait 30 seconds" instead.
+                '- Every step from the moment water meets coffee MUST start with the clock time it begins at,',
+                '  as "M:SS - ", e.g. "0:00 - ", "0:35 - ", "1:15 - ", in Western digits in both languages.',
+                '  The clock starts at 0:00 with the first pour. Preparation steps before it have no time.',
+                '- Every pour step says how much: the amount for the first, then the running total to pour to, in ml.',
             ]
             : [
                 '- You are translating an existing recipe, not designing a new one.',
@@ -934,7 +940,7 @@ class GeminiAgent
             '  "brew_water_ml": number,  // hot water actually poured — LESS than water_ml for an iced brew',
             '  "ice_grams": number,      // 0 for a hot brew',
             '  "total_time": string,     // e.g. "3:00"',
-            '  "steps": string[],        // 4-8 short, actionable steps with timings',
+            '  "steps": string[],        // 4-8 short, actionable steps, e.g. "0:00 - Pour 50 ml and let it bloom"',
             '  "notes": string,          // one or two sentences of advice',
             '  "bean_insight": string,   // one line: how this origin + process shaped the recipe',
             '  "change_summary": string  // ONLY when adjusting an existing recipe: one line on what changed and why',
