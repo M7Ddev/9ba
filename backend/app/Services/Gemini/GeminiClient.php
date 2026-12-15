@@ -121,12 +121,11 @@ class GeminiClient
             return [];
         }
 
-        // CURL_IPRESOLVE_V4 is only defined when the cURL extension is loaded.
-        if (! defined('CURL_IPRESOLVE_V4')) {
-            return [];
-        }
-
-        return ['curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]];
+        // Guzzle's own option, not a raw CURLOPT_IPRESOLVE: Guzzle 8 refuses
+        // cURL options it manages itself and throws before the request is
+        // sent — which took down every recipe after a dependency update while
+        // the faked-HTTP tests stayed green. It also works on any handler.
+        return ['force_ip_resolve' => 'v4'];
     }
 
     /**
