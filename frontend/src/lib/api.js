@@ -19,7 +19,15 @@
  */
 
 import { API_BASE_URL } from './config.js';
-import { getClientId } from './clientId.js';
+import {
+  adoptClientId,
+  clearNextClientId,
+  getClientId,
+  getNextClientId,
+  newClientId,
+  setNextClientId,
+} from './clientId.js';
+import { readOfflineLog, saveOfflineLog } from './offlineLog.js';
 import { getAccessCode } from './accessCode.js';
 
 /**
@@ -144,7 +152,8 @@ export async function recordFeedback(brewId, feedback) {
 }
 
 /**
- * The user's recent brews, for the history panel.
+ * The user's recent brews, for the history panel. Without a connection, the
+ * ones this browser saw last.
  *
  * @returns {Promise<Array<object>>}
  */
@@ -154,12 +163,14 @@ export async function fetchBrews() {
       `${API_BASE_URL}/api/brews?client_id=${encodeURIComponent(getClientId())}`,
       { headers: headers() },
     );
+    if (response.status >= 500) return readOfflineLog();
     if (!response.ok) return [];
 
-    const payload = await response.json();
-    return payload.brews ?? [];
+    const brews = (await response.json()).brews ?? [];
+    saveOfflineLog(brews);
+    return brews;
   } catch {
-    return [];
+    return readOfflineLog();
   }
 }
 
@@ -304,16 +315,29 @@ async function getJson(path, key) {
 }
 
 /**
- * One of this browser's own brews, in full, so it can be reopened.
+ * One of this browser's own brews, in full, so it can be reopened. Uses the
+ * offline copy when there is no connection, or the server takes too long.
  *
  * @param {number} brewId
  * @returns {Promise<{id, name, recipe, setup, language, feedback, share_token, brewed_at}>}
  */
 export async function fetchBrew(brewId) {
-  return getJson(
+  const saved = readOfflineLog().find((brew) => brew.id === brewId)?.details;
+  if (saved && !navigator.onLine) return saved;
+
+  const request = getJson(
     `/api/brews/${encodeURIComponent(brewId)}?client_id=${encodeURIComponent(getClientId())}`,
     'brew',
   );
+  if (!saved) return request;
+
+  return Promise.race([
+    request.catch((error) => {
+      if (error.message === 'API_UNREACHABLE' || error.message === 'UNKNOWN') return saved;
+      throw error;
+    }),
+    new Promise((resolve) => setTimeout(resolve, 4000, saved)),
+  ]);
 }
 
 /**
@@ -451,3 +475,65 @@ export const saveBean = async (bean) => (await send('POST', '/api/beans', bean))
 export const updateBean = async (id, changes) => (await send('PATCH', `/api/beans/${id}`, changes)).bean;
 
 export const deleteBean = (id) => send('DELETE', `/api/beans/${id}`);
+
+/**
+ * Whether this browser's log has a recovery code. Also finishes a code
+ * replacement whose answer never arrived (see setNextClientId).
+ *
+ * @returns {Promise<boolean|null>} null if the server could not be asked.
+ */
+export async function hasRecoveryCode() {
+  const exists = async (id) => {
+    const response = await fetch(`${API_BASE_URL}/api/recovery?client_id=${encodeURIComponent(id)}`, {
+      headers: headers(),
+    });
+    if (!response.ok) throw new Error('UNKNOWN');
+    return (await response.json()).exists === true;
+  };
+
+  try {
+    const next = getNextClientId();
+    if (next && (await exists(next))) adoptClientId(next);
+    return await exists(getClientId());
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Make a recovery code. Replacing one moves everything to a new client id, so
+ * the old code, and any browser that used it, stops working.
+ *
+ * @param {boolean} replace
+ * @returns {Promise<string>} The code. The server cannot show it again.
+ */
+export async function createRecoveryCode(replace) {
+  const next = replace ? newClientId() : null;
+  if (next) setNextClientId(next);
+
+  try {
+    const result = await send('POST', '/api/recovery', next ? { new_client_id: next } : {});
+    adoptClientId(result.client_id);
+    return result.code;
+  } catch (error) {
+    if (next) {
+      // Did it go through after all? Then follow the recipes; the user makes
+      // another code. If the server said no, forget the new id.
+      if (error.message === 'API_UNREACHABLE' || error.message === 'UNKNOWN') await hasRecoveryCode();
+      else clearNextClientId();
+    }
+    throw error;
+  }
+}
+
+/**
+ * Switch this browser to the log a recovery code belongs to.
+ *
+ * @param {string} code
+ * @returns {Promise<{recipes: number, beans: number}>}
+ */
+export async function restoreFromCode(code) {
+  const result = await send('POST', '/api/recovery/restore', { code });
+  adoptClientId(result.client_id);
+  return result;
+}

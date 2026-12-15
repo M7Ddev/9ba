@@ -5,6 +5,7 @@ use App\Http\Controllers\BeanScanController;
 use App\Http\Controllers\BrewController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\RecipeController;
+use App\Http\Controllers\RecoveryController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -48,6 +49,10 @@ Route::middleware(['throttle:30,1', 'access.code'])->group(function () {
     Route::patch('/beans/{bean}', [BeanController::class, 'update'])->whereNumber('bean');
     Route::delete('/beans/{bean}', [BeanController::class, 'destroy'])->whereNumber('bean');
 
+    // Recovery code: is there one, make one.
+    Route::get('/recovery', [RecoveryController::class, 'show']);
+    Route::post('/recovery', [RecoveryController::class, 'store']);
+
     // Copy a shared recipe into your own log. It writes, so it sits with the
     // other writes behind the access code; it never calls Gemini.
     Route::post('/shared/{token}/save', [BrewController::class, 'save'])
@@ -63,6 +68,14 @@ Route::middleware('throttle:60,1')->group(function () {
         ->where('token', '[A-Za-z0-9]{24}');
 });
 
-Route::middleware(['throttle:10,1', 'access.code'])->group(function () {
+// These two count separately (the third throttle argument). Without it every
+// limit shares one counter per visitor, so ten ordinary requests in a minute
+// would already have used up the tighter allowance.
+Route::middleware(['throttle:10,1,scan', 'access.code'])->group(function () {
     Route::post('/beans/scan', BeanScanController::class);
+});
+
+// Tight, because this is where a code could be guessed at.
+Route::middleware(['throttle:10,1,recovery', 'access.code'])->group(function () {
+    Route::post('/recovery/restore', [RecoveryController::class, 'restore']);
 });

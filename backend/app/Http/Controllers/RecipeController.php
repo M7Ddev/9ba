@@ -125,6 +125,8 @@ class RecipeController extends Controller
                 'water_ml' => $brew->amount_ml,
                 'feedback' => $brew->feedback,
                 'brewed_at' => $brew->created_at?->toIso8601String(),
+                // Whole, so the app can keep a copy that opens without internet.
+                'details' => $brew->details(),
             ]);
 
         return response()->json(['brews' => $brews]);

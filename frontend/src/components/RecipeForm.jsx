@@ -20,6 +20,7 @@ export default function RecipeForm({
   lang,
   setup,
   scannedName,
+  shelfKey,
   onChange,
   onSubmit,
   onScanned,
@@ -156,7 +157,7 @@ export default function RecipeForm({
       <BagScanner t={t} onScanned={onScanned} disabled={!canSubmit || loading} />
 
       {/* Faster still: a bag entered before. */}
-      <BeanShelf t={t} lang={lang} setup={setup} onChange={onChange} scannedName={scannedName} />
+      <BeanShelf key={shelfKey} t={t} lang={lang} setup={setup} onChange={onChange} scannedName={scannedName} />
 
       <div className="grid">
         <label className="field">

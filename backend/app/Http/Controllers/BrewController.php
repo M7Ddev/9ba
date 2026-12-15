@@ -36,17 +36,7 @@ class BrewController extends Controller
             return $this->unknown();
         }
 
-        return response()->json(['brew' => [
-            'id' => $record->id,
-            'name' => $record->recipe_name,
-            'recipe' => $record->recipe,
-            'setup' => $this->setupOf($record),
-            'language' => $record->language,
-            'feedback' => $record->feedback,
-            // The owner's own secret, so the share link can be shown again.
-            'share_token' => $record->share_token,
-            'brewed_at' => $record->created_at?->toIso8601String(),
-        ]]);
+        return response()->json(['brew' => $record->details()]);
     }
 
     /**
@@ -167,7 +157,7 @@ class BrewController extends Controller
             return response()->json(['error' => 'NOT_FOUND', 'message' => 'Unknown recipe.'], 404);
         }
 
-        $setup = $this->setupOf($record);
+        $setup = $record->fullSetup();
 
         return response()->json(['shared' => [
             'name' => $record->recipe_name,
@@ -212,7 +202,7 @@ class BrewController extends Controller
             return response()->json(['brew_id' => $source->id, 'recipe' => $source->recipe]);
         }
 
-        $setup = $this->setupOf($source);
+        $setup = $source->fullSetup();
         $grinder = $validated['grinder'] ?? $setup['grinder'];
         $recipe = $this->adapter->adapt($source->recipe, $setup, $grinder);
         $setup['grinder'] = $grinder;
@@ -262,29 +252,6 @@ class BrewController extends Controller
         $record = Brew::find($id);
 
         return $record !== null && hash_equals($record->client_id, $clientId) ? $record : null;
-    }
-
-    /**
-     * The submitted setup. Brews logged before it was stored get one rebuilt
-     * from the older columns: incomplete, but enough to reopen.
-     *
-     * @return array<string, mixed>
-     */
-    private function setupOf(Brew $record): array
-    {
-        return $record->setup ?? [
-            'method' => $record->method,
-            'roast' => $record->roast,
-            'origin' => $record->origin,
-            'process' => $record->process,
-            'grinder' => $record->grinder ?? 'Other',
-            'amount_ml' => $record->amount_ml,
-            'taste' => $record->taste,
-            'serve' => 'Hot',
-            'flavor_notes' => '',
-            'coffee_grams' => null,
-            'ice_grams' => null,
-        ];
     }
 
     /**

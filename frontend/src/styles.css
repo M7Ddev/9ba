@@ -113,6 +113,7 @@ body {
 }
 
 .brand {
+  font-family: 'Readex Pro', 'Cairo', sans-serif;
   margin: 0;
   font-size: 1.6rem;
   font-weight: 700;
@@ -963,6 +964,56 @@ label.btn {
 .share-actions {
   display: flex;
   gap: 8px;
+}
+
+/* ---------- Recovery code and install ---------- */
+
+.panel-hint {
+  margin: -8px 0 14px;
+}
+
+.recovery-code-box {
+  margin-bottom: 14px;
+  padding: 16px;
+  border: 1px dashed var(--brown);
+  border-radius: var(--radius);
+  background-color: var(--cream);
+  text-align: center;
+}
+
+.recovery-code {
+  margin: 0;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: clamp(1.05rem, 5.2vw, 1.5rem);
+  font-weight: 700;
+  color: var(--brown);
+  user-select: all;
+}
+
+.recovery-code-box .hint {
+  margin: 8px 0 12px;
+}
+
+.recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.recovery-exists {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.recovery-done {
+  margin: 0 0 14px;
+  font-weight: 600;
+  color: var(--success);
+}
+
+.recovery-input {
+  text-transform: uppercase;
 }
 
 /* ---------- Shared recipe page ---------- */

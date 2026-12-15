@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ServiceWorkerController;
 use App\Http\Controllers\SpaController;
 use Illuminate\Support\Facades\Route;
 
@@ -17,6 +18,9 @@ use Illuminate\Support\Facades\Route;
 |   app   — the built assets, served directly from disk by the web server
 |   up    — Laravel's health probe
 */
+
+// Must be served from the root to control the whole app.
+Route::get('/sw.js', ServiceWorkerController::class);
 
 // Recipe links (/r/<token>) also get link-preview tags; see SpaController.
 Route::get('/{path?}', SpaController::class)

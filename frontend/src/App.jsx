@@ -8,7 +8,10 @@ import BrewLog from './components/BrewLog.jsx';
 import Footer from './components/Footer.jsx';
 import AccessGate from './components/AccessGate.jsx';
 import SharePanel from './components/SharePanel.jsx';
+import InstallPanel from './components/InstallPanel.jsx';
+import RecoveryPanel from './components/RecoveryPanel.jsx';
 import SharedRecipe from './components/SharedRecipe.jsx';
+import { readOfflineLog } from './lib/offlineLog.js';
 import { formFromSavedSetup } from './lib/savedSetup.js';
 import { initialTheme, applyTheme } from './lib/theme.js';
 import { getAccessCode, clearAccessCode } from './lib/accessCode.js';
@@ -77,10 +80,16 @@ export default function App() {
 
   // null = still checking; otherwise the backend's /api/health answer.
   const [health, setHealth] = useState(null);
+  const [online, setOnline] = useState(() => navigator.onLine);
+  // The server has not answered for a few seconds: it may be starting up.
+  const [connecting, setConnecting] = useState(false);
 
   // Brew log: the id of the recipe currently on screen, and the recent history.
   const [brewId, setBrewId] = useState(null);
-  const [brews, setBrews] = useState([]);
+  // Starts from the copy kept in this browser, so it shows at once and offline.
+  const [brews, setBrews] = useState(readOfflineLog);
+  // Changes when a recovery code switches logs, to reload the bean shelf.
+  const [logVersion, setLogVersion] = useState(0);
 
   // The on-screen brew's name and share link, if its owner has shared it.
   const [brewName, setBrewName] = useState(null);
@@ -116,18 +125,6 @@ export default function App() {
     // A shared link is public: it needs neither the access code nor a log.
     if (SHARED_TOKEN) return;
 
-    checkHealth().then((result) => {
-      setHealth(result ?? { ok: false, key_configured: false });
-
-      // Lock the UI when the server wants a code and this browser has none.
-      // A stored-but-wrong code is caught later, by a 401 from a real request.
-      if (result?.access_required && getAccessCode() === '') {
-        setLocked(true);
-      }
-    });
-
-    fetchBrews().then(setBrews);
-
     // "/?open=<id>" — arriving from "open my recipes" after saving a shared
     // one. Opened through the normal owner-only path, so an id that is not
     // this browser's simply fails to open. The query is dropped straight away
@@ -139,6 +136,59 @@ export default function App() {
     }
     // Mount only; handleOpenBrew reads nothing that changes before this runs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Reach the server on load, and again whenever the internet comes back. A
+  // failed try repeats for a while, because a sleeping server needs a minute.
+  useEffect(() => {
+    if (SHARED_TOKEN) return undefined;
+
+    let stopped = false;
+    let retry;
+    let slow;
+
+    async function connect(triesLeft) {
+      clearTimeout(slow);
+      slow = setTimeout(setConnecting, 3000, true);
+
+      const result = await checkHealth();
+      if (stopped) return;
+
+      if (result === null && navigator.onLine && triesLeft > 0) {
+        retry = setTimeout(connect, 5000, triesLeft - 1);
+        return;
+      }
+
+      clearTimeout(slow);
+      setConnecting(false);
+      setHealth(result ?? { ok: false, key_configured: false });
+
+      // Lock the UI when the server wants a code and this browser has none.
+      // A stored-but-wrong code is caught later, by a 401 from a real request.
+      if (result?.access_required && getAccessCode() === '') setLocked(true);
+      if (result) refreshLog();
+    }
+
+    function handleOnline() {
+      setOnline(true);
+      setHealth(null);
+      setErrorCode(null);
+      clearTimeout(retry);
+      connect(12);
+    }
+    const handleOffline = () => setOnline(false);
+
+    connect(12);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      stopped = true;
+      clearTimeout(retry);
+      clearTimeout(slow);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
   }, []);
 
   /**
@@ -305,17 +355,28 @@ export default function App() {
     refreshLog();
   }
 
+  /** Take the recipe off the screen. */
+  function clearRecipe() {
+    setRecipe(null);
+    setRecipeLang(null);
+    setBrewId(null);
+    setBrewName(null);
+    setShareToken(null);
+  }
+
+  /** A recovery code switched this browser to another log. */
+  function handleRestored() {
+    clearRecipe();
+    setScannedName(null);
+    setLogVersion((version) => version + 1);
+    refreshLog();
+  }
+
   /** Delete a brew; if it is the one on screen, clear that too. */
   async function handleDeleteBrew(id) {
     await deleteBrew(id);
 
-    if (id === brewId) {
-      setRecipe(null);
-      setRecipeLang(null);
-      setBrewId(null);
-      setBrewName(null);
-      setShareToken(null);
-    }
+    if (id === brewId) clearRecipe();
     refreshLog();
   }
 
@@ -393,12 +454,15 @@ export default function App() {
         {!SHARED_TOKEN && !locked && (
           <>
             {/* Setup problem (backend down or key missing), not a user mistake. */}
-            {setupCode && <p className="error">{t.errors[setupCode]}</p>}
+            {online && setupCode && <p className="error">{t.errors[setupCode]}</p>}
+            {!online && <p className="notice">{t.offline}</p>}
+            {online && connecting && <p className="notice">{t.connecting}</p>}
 
         <RecipeForm
           t={t}
           lang={lang}
           scannedName={scannedName}
+          shelfKey={`shelf-${logVersion}`}
           setup={setup}
           onChange={setSetup}
           onSubmit={handleGenerate}
@@ -478,6 +542,9 @@ export default function App() {
               onUpdate={handleUpdateBrew}
               onDelete={handleDeleteBrew}
             />
+
+            <RecoveryPanel t={t} connected={health?.ok === true} onRestored={handleRestored} />
+            <InstallPanel t={t} />
           </>
         )}
       </main>

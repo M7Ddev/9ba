@@ -401,7 +401,8 @@ class SecurityGoldenDatasetTest extends TestCase
             $throttled[$route->uri()] = $limit;
         }
 
-        $this->assertSame('throttle:10,1', $throttled['api/beans/scan'] ?? null);
+        $this->assertSame('throttle:10,1,scan', $throttled['api/beans/scan'] ?? null);
+        $this->assertSame('throttle:10,1,recovery', $throttled['api/recovery/restore'] ?? null);
 
         foreach (['api/recipes/generate', 'api/recipes/adjust', 'api/recipes/translate'] as $uri) {
             $this->assertSame('throttle:30,1', $throttled[$uri] ?? null, "{$uri} must be throttled");
@@ -432,6 +433,10 @@ class SecurityGoldenDatasetTest extends TestCase
             'api/recipes/adjust',
             'api/recipes/generate',
             'api/recipes/translate',
+            // Recovery code: says whether one exists, or makes one.
+            'api/recovery',
+            // Trades a code for the log it opens; tightly throttled.
+            'api/recovery/restore',
             // Public by design, read by token alone; returns no owner data.
             'api/shared/{token}',
             // Copy a shared recipe into your own log; writes only your rows.
