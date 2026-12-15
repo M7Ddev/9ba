@@ -283,8 +283,9 @@ class SecurityGoldenDatasetTest extends TestCase
      * One deliberate exception, recorded here so it is a decision and not a
      * drift: `recipe_name`, the title a user gives a recipe when sharing it
      * ("قهوة محمد"). It can contain a first name, by the user's choice, and is
-     * stored only when they share — SavedAndSharedRecipeTest asserts it stays
-     * null otherwise. It identifies nobody to the app: there are no accounts.
+     * stored only when they share, or on a friend's saved copy of that shared
+     * recipe — SavedAndSharedRecipeTest asserts it stays null otherwise. It
+     * identifies nobody to the app: there are no accounts.
      */
     public function test_the_brew_log_stores_no_personal_data(): void
     {
@@ -430,6 +431,8 @@ class SecurityGoldenDatasetTest extends TestCase
             'api/recipes/translate',
             // Public by design, read by token alone; returns no owner data.
             'api/shared/{token}',
+            // Copy a shared recipe into your own log; writes only your rows.
+            'api/shared/{token}/save',
         ];
 
         $this->assertSame($expected, $actual);

@@ -150,11 +150,7 @@ class GeminiAgent
             return $args;
         }
 
-        $required = match (true) {
-            str_contains($profile['grind_adjustment'] ?? '', 'coarser') => 'coarser',
-            str_contains($profile['grind_adjustment'] ?? '', 'finer') => 'finer',
-            default => 'none',
-        };
+        $required = GrinderCalibrator::adjustmentForProfile($profile);
 
         if (($args['adjustment'] ?? 'none') !== $required) {
             Log::debug('Corrected grind adjustment proposed by the model', [

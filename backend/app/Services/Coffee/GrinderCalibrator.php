@@ -126,6 +126,27 @@ class GrinderCalibrator
     }
 
     /**
+     * The grind adjustment a bean profile calls for: 'coarser', 'finer' or
+     * 'none'. The processing method decides this, not the model or the user —
+     * naturals extract fast and need coarser, whoever is asking.
+     *
+     * Shared by the agent's grind guard and by adapting a saved recipe to a
+     * different grinder, so the two can never disagree.
+     *
+     * @param  array<string, mixed>  $profile  A get_bean_profile result.
+     */
+    public static function adjustmentForProfile(array $profile): string
+    {
+        $wanted = (string) ($profile['grind_adjustment'] ?? '');
+
+        return match (true) {
+            str_contains($wanted, 'coarser') => 'coarser',
+            str_contains($wanted, 'finer') => 'finer',
+            default => 'none',
+        };
+    }
+
+    /**
      * A grinder set by reading a number rather than counting detents: either a
      * continuous dial (step under 1) or one flagged `dial`, like the xBloom,
      * whose setting is a number in an app. Saying "4.5 clicks" or "36 clicks"

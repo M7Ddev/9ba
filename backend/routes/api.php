@@ -37,6 +37,11 @@ Route::middleware(['throttle:30,1', 'access.code'])->group(function () {
     Route::get('/brews/{brew}', [BrewController::class, 'show'])->whereNumber('brew');
     Route::post('/brews/{brew}/feedback', [RecipeController::class, 'feedback']);
     Route::post('/brews/{brew}/share', [BrewController::class, 'share'])->whereNumber('brew');
+
+    // Copy a shared recipe into your own log. It writes, so it sits with the
+    // other writes behind the access code; it never calls Gemini.
+    Route::post('/shared/{token}/save', [BrewController::class, 'save'])
+        ->where('token', '[A-Za-z0-9]{24}');
 });
 
 // A shared recipe is read by whoever holds the link — usually someone who has

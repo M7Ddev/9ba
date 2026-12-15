@@ -1,6 +1,6 @@
 <?php
 
-use Illuminate\Http\Response;
+use App\Http\Controllers\SpaController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -18,23 +18,7 @@ use Illuminate\Support\Facades\Route;
 |   up    — Laravel's health probe
 */
 
-Route::get('/{path?}', function () {
-    $index = public_path('app/index.html');
-
-    if (! is_file($index)) {
-        // A clear message beats a blank 404 when someone deploys the backend
-        // without building the frontend — an easy mistake, and otherwise a
-        // confusing one to diagnose.
-        return response(
-            'Frontend not built. Run: cd frontend && npm ci && npm run build',
-            Response::HTTP_SERVICE_UNAVAILABLE
-        )->header('Content-Type', 'text/plain');
-    }
-
-    // The HTML must never be cached: it references hashed asset filenames, and
-    // a stale copy would point at assets that no longer exist after a deploy.
-    return response()
-        ->file($index, [
-            'Cache-Control' => 'no-store, must-revalidate',
-        ]);
-})->where('path', '^(?!api|app|up).*$')->name('spa');
+// Recipe links (/r/<token>) also get link-preview tags; see SpaController.
+Route::get('/{path?}', SpaController::class)
+    ->where('path', '^(?!api|app|up).*$')
+    ->name('spa');

@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $language 'ar' | 'en' — the language of the recipe prose
  * @property string|null $recipe_name What the owner called it when sharing
  * @property string|null $share_token Null until shared
+ * @property string|null $saved_from The share token this brew was saved from, if any
  * @property string|null $feedback 'sour' | 'bitter' | 'weak' | 'perfect' | null
  */
 class Brew extends Model
@@ -35,6 +36,7 @@ class Brew extends Model
         'language',
         'recipe_name',
         'share_token',
+        'saved_from',
     ];
 
     protected function casts(): array

@@ -366,3 +366,38 @@ export async function fetchShared(token) {
 export function shareUrl(token) {
   return `${window.location.origin}/r/${token}`;
 }
+
+/**
+ * Copy a shared recipe into this browser's own log, with the grind setting
+ * re-expressed for `grinder`. Saving the same link again updates that copy.
+ *
+ * @param {string} token
+ * @param {string} grinder  One of GRINDERS.
+ * @returns {Promise<{brew_id: number, recipe: object}>}
+ */
+export async function saveShared(token, grinder) {
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/shared/${encodeURIComponent(token)}/save`, {
+      method: 'POST',
+      headers: headers({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ client_id: getClientId(), grinder }),
+    });
+  } catch (error) {
+    console.error('[BrewMaster] Could not reach the API:', error);
+    throw new Error('API_UNREACHABLE');
+  }
+
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok || !payload?.brew_id) {
+    throw new Error(response.status === 422 ? 'VALIDATION' : payload?.error ?? 'UNKNOWN');
+  }
+
+  return payload;
+}

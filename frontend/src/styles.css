@@ -665,6 +665,37 @@ label.btn {
   margin-top: 12px;
 }
 
+/* "Save it to my recipes" on a shared recipe: grinder picker + button. */
+.save-mine .hint {
+  margin-bottom: 16px;
+}
+
+.save-mine-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.save-mine-form .field {
+  flex: 1 1 220px;
+  margin: 0;
+}
+
+.save-mine-submit {
+  flex: 0 0 auto;
+}
+
+.save-mine-done {
+  margin: 12px 0 0;
+  color: var(--success, #7bb87b);
+}
+
+.save-mine-done a {
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .share-link {
   display: flex;
   flex-direction: column;
@@ -823,6 +854,7 @@ label.btn {
 
   /* Full-width controls are easier to hit with a thumb. */
   .share-submit,
+  .save-mine-submit,
   .share-actions {
     flex: 1 1 100%;
   }

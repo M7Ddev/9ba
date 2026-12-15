@@ -121,6 +121,18 @@ export default function App() {
     });
 
     fetchBrews().then(setBrews);
+
+    // "/?open=<id>" — arriving from "open my recipes" after saving a shared
+    // one. Opened through the normal owner-only path, so an id that is not
+    // this browser's simply fails to open. The query is dropped straight away
+    // so a refresh does not reopen it.
+    const openId = new URLSearchParams(window.location.search).get('open');
+    if (openId && /^\d{1,12}$/.test(openId)) {
+      window.history.replaceState(null, '', '/');
+      handleOpenBrew(Number(openId));
+    }
+    // Mount only; handleOpenBrew reads nothing that changes before this runs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /**

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import RecipeCard from './RecipeCard.jsx';
 import BrewTimer from './BrewTimer.jsx';
+import SaveToMine from './SaveToMine.jsx';
 import { fetchShared, translateRecipe } from '../lib/api.js';
 
 /**
@@ -114,6 +115,14 @@ export default function SharedRecipe({ t, token, lang, onLanguage }) {
 
       <RecipeCard t={t} recipe={recipe} title={shared.name} />
       <BrewTimer t={t} steps={recipe.steps} />
+      {/* Only the grind number changes for another grinder; merging it in
+          keeps a translation the friend already asked for. */}
+      <SaveToMine
+        t={t}
+        token={token}
+        initialGrinder={setup.grinder}
+        onAdapted={(grindClicks) => setRecipe((current) => ({ ...current, grind_clicks: grindClicks }))}
+      />
       <MakeYourOwn t={t} />
     </>
   );
