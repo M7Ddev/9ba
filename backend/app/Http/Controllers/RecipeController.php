@@ -10,6 +10,7 @@ use App\Models\Brew;
 use App\Services\Gemini\GeminiAgent;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Throwable;
@@ -34,9 +35,12 @@ class RecipeController extends Controller
     {
         $setup = $request->setup();
 
+        $language = $request->string('language')->toString();
+
         return $this->respond(
-            fn () => $this->agent->generate($setup, $request->string('language')->toString()),
+            fn () => $this->agent->generate($setup, $language),
             $setup,
+            $language,
         );
     }
 
@@ -44,15 +48,17 @@ class RecipeController extends Controller
     public function adjust(AdjustRecipeRequest $request): JsonResponse
     {
         $setup = $request->setup();
+        $language = $request->string('language')->toString();
 
         return $this->respond(
             fn () => $this->agent->adjust(
                 $setup,
                 $request->recipe(),
                 $request->string('feedback')->toString(),
-                $request->string('language')->toString(),
+                $language,
             ),
             $setup,
+            $language,
         );
     }
 
@@ -100,10 +106,14 @@ class RecipeController extends Controller
         $brews = Brew::query()
             ->where('client_id', $validated['client_id'])
             ->latest('id')
-            ->limit(10)
+            // Every recipe stays reopenable, so the log is the user's recipe
+            // book rather than a short recent list.
+            ->limit(50)
             ->get()
             ->map(fn (Brew $brew) => [
                 'id' => $brew->id,
+                'name' => $brew->recipe_name,
+                'shared' => $brew->share_token !== null,
                 'method' => $brew->method,
                 'origin' => $brew->origin,
                 'process' => $brew->process,
@@ -126,7 +136,7 @@ class RecipeController extends Controller
      * @param  array<string, mixed>  $setup
      * @param  array<string, mixed>  $recipe
      */
-    private function logBrew(array $setup, array $recipe): ?int
+    private function logBrew(array $setup, array $recipe, ?string $language): ?int
     {
         if (blank($setup['client_id'] ?? null)) {
             return null;
@@ -148,6 +158,10 @@ class RecipeController extends Controller
                 'amount_ml' => (int) round($recipe['water_ml'] ?? $setup['amount_ml'] ?? 0),
                 'taste' => $setup['taste'],
                 'recipe' => $recipe,
+                // Kept whole so reopening the brew puts the form back exactly.
+                // client_id is already its own column and has no place in it.
+                'setup' => Arr::except($setup, ['client_id']),
+                'language' => $language,
             ])->id;
         } catch (Throwable $e) {
             Log::warning('Could not write to the brew log', ['message' => $e->getMessage()]);
@@ -180,7 +194,7 @@ class RecipeController extends Controller
      * @param  callable(): array<string, mixed>  $work
      * @param  array<string, mixed>|null  $setup
      */
-    private function respond(callable $work, ?array $setup = null): JsonResponse
+    private function respond(callable $work, ?array $setup = null, ?string $language = null): JsonResponse
     {
         // One agent request chains several Gemini calls, which on Windows counts
         // against PHP's wall-clock max_execution_time (30s by default). Without
@@ -193,7 +207,7 @@ class RecipeController extends Controller
 
             return response()->json(array_filter([
                 'recipe' => $recipe,
-                'brew_id' => $setup === null ? null : $this->logBrew($setup, $recipe),
+                'brew_id' => $setup === null ? null : $this->logBrew($setup, $recipe, $language),
             ], fn ($value) => $value !== null));
         } catch (AgentException $e) {
             // Expected, classified failures — the code is safe to show.

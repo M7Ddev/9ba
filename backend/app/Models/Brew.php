@@ -10,7 +10,11 @@ use Illuminate\Database\Eloquent\Model;
  *
  * @property string $client_id
  * @property array<string, mixed> $recipe
- * @property string|null $feedback 'sour' | 'bitter' | 'perfect' | null
+ * @property array<string, mixed>|null $setup The form as submitted; null on old rows
+ * @property string|null $language 'ar' | 'en' — the language of the recipe prose
+ * @property string|null $recipe_name What the owner called it when sharing
+ * @property string|null $share_token Null until shared
+ * @property string|null $feedback 'sour' | 'bitter' | 'weak' | 'perfect' | null
  */
 class Brew extends Model
 {
@@ -27,12 +31,17 @@ class Brew extends Model
         'taste',
         'recipe',
         'feedback',
+        'setup',
+        'language',
+        'recipe_name',
+        'share_token',
     ];
 
     protected function casts(): array
     {
         return [
             'recipe' => 'array',
+            'setup' => 'array',
             'amount_ml' => 'integer',
         ];
     }

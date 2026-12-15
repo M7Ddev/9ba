@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import RecipeForm from './components/RecipeForm.jsx';
 import RecipeCard from './components/RecipeCard.jsx';
@@ -7,6 +7,9 @@ import BrewTimer from './components/BrewTimer.jsx';
 import BrewLog from './components/BrewLog.jsx';
 import Footer from './components/Footer.jsx';
 import AccessGate from './components/AccessGate.jsx';
+import SharePanel from './components/SharePanel.jsx';
+import SharedRecipe from './components/SharedRecipe.jsx';
+import { formFromSavedSetup } from './lib/savedSetup.js';
 import { initialTheme, applyTheme } from './lib/theme.js';
 import { getAccessCode, clearAccessCode } from './lib/accessCode.js';
 
@@ -17,8 +20,16 @@ import {
   translateRecipe,
   recordFeedback,
   fetchBrews,
+  fetchBrew,
   checkHealth,
 } from './lib/api.js';
+
+/**
+ * The token of a shared-recipe link (/r/<token>), or null on any other page.
+ * Read once at load: the app has no client-side navigation, so the path cannot
+ * change without a full page load.
+ */
+const SHARED_TOKEN = window.location.pathname.match(/^\/r\/([A-Za-z0-9]{24})\/?$/)?.[1] ?? null;
 
 /**
  * App
@@ -69,6 +80,13 @@ export default function App() {
   const [brewId, setBrewId] = useState(null);
   const [brews, setBrews] = useState([]);
 
+  // The on-screen brew's name and share link, if its owner has shared it.
+  const [brewName, setBrewName] = useState(null);
+  const [shareToken, setShareToken] = useState(null);
+  // The log row being reopened, so it can show progress and others wait.
+  const [openingId, setOpeningId] = useState(null);
+  const recipeRef = useRef(null);
+
   // Set when the backend requires an access code and we do not have a valid one.
   const [locked, setLocked] = useState(false);
 
@@ -89,6 +107,9 @@ export default function App() {
   // Ask the backend on mount whether it is reachable and has a key configured,
   // so setup problems surface immediately instead of on the first button press.
   useEffect(() => {
+    // A shared link is public: it needs neither the access code nor a log.
+    if (SHARED_TOKEN) return;
+
     checkHealth().then((result) => {
       setHealth(result ?? { ok: false, key_configured: false });
 
@@ -171,10 +192,7 @@ export default function App() {
         language: lang,
         setup: { ...setup, amountMl: setup.amountMl === '' ? null : Number(setup.amountMl) },
       });
-      setRecipe(result);
-      setRecipeLang(lang);
-      setBrewId(id);
-      refreshLog();
+      showNewRecipe(result, id);
     } catch (error) {
       // api.js throws the backend's short code ('INVALID_KEY', 'RATE_LIMIT', …).
       handleErrorCode(error.message);
@@ -206,14 +224,58 @@ export default function App() {
         recipe,
         feedback: kind,
       });
-      setRecipe(result);
-      setRecipeLang(lang);
-      setBrewId(id);
-      refreshLog();
+      showNewRecipe(result, id);
     } catch (error) {
       handleErrorCode(error.message);
     } finally {
       setAdjusting(false);
+    }
+  }
+
+  /**
+   * Put a freshly generated or adjusted recipe on screen. It is a new brew in
+   * the log, so it has no name or share link yet.
+   */
+  function showNewRecipe(result, id) {
+    setRecipe(result);
+    setRecipeLang(lang);
+    setBrewId(id);
+    setBrewName(null);
+    setShareToken(null);
+    refreshLog();
+  }
+
+  /**
+   * Reopen a brew from the log: the recipe exactly as it was generated, and the
+   * form put back to the settings that produced it, so "too sour" etc. adjust
+   * the right recipe.
+   */
+  async function handleOpenBrew(id) {
+    setOpeningId(id);
+    setErrorCode(null);
+
+    try {
+      const brew = await fetchBrew(id);
+
+      setRecipe(brew.recipe);
+      // Null on brews saved before the language was stored: then no
+      // translate prompt, rather than a wrong one.
+      setRecipeLang(brew.language ?? null);
+      setBrewId(brew.id);
+      setBrewName(brew.name ?? null);
+      setShareToken(brew.share_token ?? null);
+      setSetup((current) => formFromSavedSetup(brew.setup, current));
+      // Rating it again is allowed: they may brew it again and taste it again.
+      setSatisfied(false);
+
+      // The recipe renders above the log, so bring it into view.
+      requestAnimationFrame(() => {
+        recipeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    } catch (error) {
+      handleErrorCode(error.message);
+    } finally {
+      setOpeningId(null);
     }
   }
 
@@ -274,6 +336,8 @@ export default function App() {
       </header>
 
       <main className="main">
+        {SHARED_TOKEN && <SharedRecipe t={t} token={SHARED_TOKEN} lang={lang} onLanguage={setLang} />}
+
         {/* Locked: nothing else is usable, so show only the gate. */}
         {locked && (
           <AccessGate
@@ -286,7 +350,7 @@ export default function App() {
           />
         )}
 
-        {!locked && (
+        {!SHARED_TOKEN && !locked && (
           <>
             {/* Setup problem (backend down or key missing), not a user mistake. */}
             {setupCode && <p className="error">{t.errors[setupCode]}</p>}
@@ -332,13 +396,39 @@ export default function App() {
 
         {recipe && (
           <>
-            <RecipeCard t={t} recipe={recipe} />
+            {/* Scroll target for a recipe reopened from the log. */}
+            <div ref={recipeRef} className="scroll-anchor">
+              <RecipeCard t={t} recipe={recipe} title={brewName} />
+            </div>
             <BrewTimer t={t} steps={recipe.steps} />
             <FeedbackBar t={t} onFeedback={handleFeedback} loading={adjusting} satisfied={satisfied} />
+
+            {/* Only a logged brew can be shared: the link points at its row. */}
+            {brewId && (
+              <SharePanel
+                key={brewId}
+                t={t}
+                brewId={brewId}
+                initialName={brewName}
+                initialToken={shareToken}
+                onShared={(result) => {
+                  setBrewName(result.name);
+                  setShareToken(result.share_token);
+                  refreshLog();
+                }}
+              />
+            )}
           </>
         )}
 
-            <BrewLog t={t} brews={brews} />
+            <BrewLog
+              t={t}
+              lang={lang}
+              brews={brews}
+              activeId={brewId}
+              openingId={openingId}
+              onOpen={handleOpenBrew}
+            />
           </>
         )}
       </main>

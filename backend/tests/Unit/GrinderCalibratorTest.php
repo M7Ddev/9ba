@@ -60,6 +60,59 @@ class GrinderCalibratorTest extends TestCase
         $this->assertSame('5-6 on the dial', $result['clicks_label']);
     }
 
+    /**
+     * The xBloom is set by typing a number into its app, so even though its
+     * settings are whole numbers they are not clicks.
+     */
+    public function test_the_xbloom_reports_a_dial_setting_not_clicks(): void
+    {
+        $result = $this->calibrator->calibrate([
+            'grinder' => 'xBloom',
+            'method' => 'V60',
+        ]);
+
+        $this->assertTrue($result['clicks_available']);
+        $this->assertSame(34.0, $result['clicks_min']);
+        $this->assertSame(42.0, $result['clicks_max']);
+        $this->assertSame('34-42 on the dial', $result['clicks_label']);
+    }
+
+    /**
+     * Lower is finer on the xBloom, as on every other grinder here, so
+     * "coarser" must move the window UP — by a 4-point step, not a 1-point
+     * one that would be too small to taste.
+     */
+    public function test_the_xbloom_moves_coarser_by_four_points(): void
+    {
+        $result = $this->calibrator->calibrate([
+            'grinder' => 'xBloom',
+            'method' => 'V60',
+            'adjustment' => 'coarser',
+        ]);
+
+        $this->assertSame(38.0, $result['clicks_min']);
+        $this->assertSame(46.0, $result['clicks_max']);
+    }
+
+    /** Every grinder with settings must cover every brew method the form offers. */
+    public function test_every_listed_grinder_covers_every_method(): void
+    {
+        $methods = array_keys(config('coffee.methods'));
+
+        foreach (config('coffee.grinders') as $name => $grinder) {
+            if ($grinder['settings'] === []) {
+                continue;
+            }
+
+            foreach ($methods as $method) {
+                [$min, $max] = $grinder['settings'][$method] ?? [null, null];
+
+                $this->assertNotNull($min, "{$name} has no window for {$method}");
+                $this->assertLessThan($max, $min, "{$name} {$method} window is inverted");
+            }
+        }
+    }
+
     public function test_a_coarser_adjustment_shifts_the_whole_window_up(): void
     {
         $result = $this->calibrator->calibrate([

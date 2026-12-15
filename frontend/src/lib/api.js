@@ -272,3 +272,97 @@ export async function adjustRecipe({ language, setup, recipe, feedback }) {
     recipe,
   });
 }
+
+/**
+ * GET helper for the brew endpoints. Throws the backend's error code, like
+ * postJson, so callers can show the translated message.
+ *
+ * @param {string} path
+ * @param {string} key  The top-level key the payload must contain.
+ */
+async function getJson(path, key) {
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { headers: headers() });
+  } catch (error) {
+    console.error('[BrewMaster] Could not reach the API:', error);
+    throw new Error('API_UNREACHABLE');
+  }
+
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok || !payload?.[key]) {
+    throw new Error(payload?.error ?? 'UNKNOWN');
+  }
+
+  return payload[key];
+}
+
+/**
+ * One of this browser's own brews, in full, so it can be reopened.
+ *
+ * @param {number} brewId
+ * @returns {Promise<{id, name, recipe, setup, language, feedback, share_token, brewed_at}>}
+ */
+export async function fetchBrew(brewId) {
+  return getJson(
+    `/api/brews/${encodeURIComponent(brewId)}?client_id=${encodeURIComponent(getClientId())}`,
+    'brew',
+  );
+}
+
+/**
+ * Name a brew and make it viewable by link. Calling it again renames it and
+ * keeps the same link.
+ *
+ * @param {number} brewId
+ * @param {string} name
+ * @returns {Promise<{name: string, share_token: string}>}
+ */
+export async function shareBrew(brewId, name) {
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/brews/${encodeURIComponent(brewId)}/share`, {
+      method: 'POST',
+      headers: headers({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ client_id: getClientId(), name }),
+    });
+  } catch (error) {
+    console.error('[BrewMaster] Could not reach the API:', error);
+    throw new Error('API_UNREACHABLE');
+  }
+
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok || !payload?.share_token) {
+    // Laravel's 422 has no `error` field, only `errors`.
+    throw new Error(response.status === 422 ? 'VALIDATION' : payload?.error ?? 'UNKNOWN');
+  }
+
+  return payload;
+}
+
+/**
+ * A recipe someone shared, by its link token. Needs no access code or client
+ * id: the token is the whole permission.
+ *
+ * @param {string} token
+ */
+export async function fetchShared(token) {
+  return getJson(`/api/shared/${encodeURIComponent(token)}`, 'shared');
+}
+
+/** The public link for a share token, on whatever host is serving the app. */
+export function shareUrl(token) {
+  return `${window.location.origin}/r/${token}`;
+}

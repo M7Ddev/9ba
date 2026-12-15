@@ -277,7 +277,15 @@ class SecurityGoldenDatasetTest extends TestCase
         $this->assertStringNotContainsString('RuntimeException', $body);
     }
 
-    /** SD-007: the brew log holds brewing parameters, not people. */
+    /**
+     * SD-007: the brew log holds brewing parameters, not people.
+     *
+     * One deliberate exception, recorded here so it is a decision and not a
+     * drift: `recipe_name`, the title a user gives a recipe when sharing it
+     * ("قهوة محمد"). It can contain a first name, by the user's choice, and is
+     * stored only when they share — SavedAndSharedRecipeTest asserts it stays
+     * null otherwise. It identifies nobody to the app: there are no accounts.
+     */
     public function test_the_brew_log_stores_no_personal_data(): void
     {
         $columns = Schema::getColumnListing('brews');
@@ -411,11 +419,17 @@ class SecurityGoldenDatasetTest extends TestCase
             'api/access/check',
             'api/beans/scan',
             'api/brews',
+            // Reopen one of your own brews; owner-only, same 404 for not-yours.
+            'api/brews/{brew}',
             'api/brews/{brew}/feedback',
+            // Name a brew and mint its share token; owner-only.
+            'api/brews/{brew}/share',
             'api/health',
             'api/recipes/adjust',
             'api/recipes/generate',
             'api/recipes/translate',
+            // Public by design, read by token alone; returns no owner data.
+            'api/shared/{token}',
         ];
 
         $this->assertSame($expected, $actual);

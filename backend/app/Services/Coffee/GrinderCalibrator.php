@@ -126,12 +126,14 @@ class GrinderCalibrator
     }
 
     /**
-     * A grinder whose adjustment is a continuous dial rather than detents.
-     * Saying "4.5 clicks" to someone holding a stepless grinder is meaningless.
+     * A grinder set by reading a number rather than counting detents: either a
+     * continuous dial (step under 1) or one flagged `dial`, like the xBloom,
+     * whose setting is a number in an app. Saying "4.5 clicks" or "36 clicks"
+     * to someone with either of these is meaningless.
      */
     private function isStepless(array $grinder): bool
     {
-        return ((float) $grinder['step']) < 1.0;
+        return ($grinder['dial'] ?? false) || ((float) $grinder['step']) < 1.0;
     }
 
     /** 5.0 -> "5", 4.5 -> "4.5" — no trailing zeros on whole numbers. */

@@ -564,6 +564,179 @@ label.btn {
   border-color: var(--error);
 }
 
+/* Each row is a button that reopens the recipe. */
+.log-open {
+  width: 100%;
+  margin: 0;
+  padding: 10px 8px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.log-open:hover:not(:disabled),
+.log-open:focus-visible {
+  background-color: var(--cream);
+}
+
+.log-open:focus-visible {
+  outline: 2px solid var(--brown);
+  outline-offset: -2px;
+}
+
+.log-open:disabled {
+  cursor: progress;
+}
+
+/* The recipe currently on screen. */
+.log-row-active {
+  box-shadow: inset 3px 0 0 var(--brown);
+}
+
+[dir='rtl'] .log-row-active {
+  box-shadow: inset -3px 0 0 var(--brown);
+}
+
+.log-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 200px;
+}
+
+.log-title {
+  font-weight: 600;
+  color: var(--brown-dark);
+  overflow-wrap: anywhere;
+}
+
+.log-sub {
+  font-size: 0.8rem;
+  color: var(--brown-soft);
+}
+
+.log-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.log-tag-weak {
+  color: var(--brown);
+  border-color: var(--brown);
+}
+
+.log-tag-shared {
+  color: var(--brown);
+}
+
+.log-more {
+  margin-top: 12px;
+}
+
+/* ---------- Share ---------- */
+
+.share-hint {
+  margin: -8px 0 14px;
+}
+
+.share-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.share-name {
+  flex: 1 1 220px;
+}
+
+.share-submit {
+  flex: 0 0 auto;
+}
+
+.share-error {
+  margin-top: 12px;
+}
+
+.share-link {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.share-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.share-link-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-size: 0.9rem;
+  color: var(--brown-soft);
+}
+
+.share-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---------- Shared recipe page ---------- */
+
+.shared-intro {
+  text-align: center;
+}
+
+.shared-kicker {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--brown-soft);
+}
+
+.shared-name {
+  margin: 6px 0;
+  font-size: 1.5rem;
+  color: var(--brown-dark);
+  overflow-wrap: anywhere;
+}
+
+.shared-meta {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--brown);
+}
+
+.shared-loading {
+  text-align: center;
+  margin: 32px 0;
+}
+
+.shared-cta-hint {
+  margin: 0 0 12px;
+  text-align: center;
+}
+
+.shared-cta-link {
+  display: block;
+  text-align: center;
+  text-decoration: none;
+}
+
+/* Keeps a reopened recipe's heading clear of the top edge when scrolled to. */
+.scroll-anchor {
+  scroll-margin-top: 16px;
+}
+
 /* ---------- Feedback ---------- */
 
 .feedback-buttons {
@@ -646,5 +819,19 @@ label.btn {
 
   .feedback-buttons .btn {
     flex-basis: 100%;
+  }
+
+  /* Full-width controls are easier to hit with a thumb. */
+  .share-submit,
+  .share-actions {
+    flex: 1 1 100%;
+  }
+
+  .share-actions .btn {
+    flex: 1;
+  }
+
+  .shared-name {
+    font-size: 1.3rem;
   }
 }

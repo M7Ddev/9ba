@@ -4,12 +4,13 @@
  * then the details, the ordered steps, and any notes.
  *
  * `change_summary` only exists on recipes produced by the feedback loop, so it
- * is rendered conditionally.
+ * is rendered conditionally. `title` replaces the heading for a named recipe.
  */
-export default function RecipeCard({ t, recipe }) {
+export default function RecipeCard({ t, recipe, title }) {
   return (
     <section className="panel recipe">
-      <h2 className="panel-title">{t.recipeTitle}</h2>
+      {/* A named (shared) recipe shows its name; otherwise the generic title. */}
+      <h2 className="panel-title">{title || t.recipeTitle}</h2>
 
       {/* Headline numbers */}
       <div className="stats">

@@ -227,6 +227,28 @@ return [
                 'French Press' => [6.5, 8.0],
             ],
         ],
+        // The grinder built into the xBloom brewers, also usable on its own.
+        // Set in the xBloom app on a numbered scale where LOWER IS FINER, so it
+        // reads as a dial setting, not clicks. Each point is only ~11 microns
+        // (180-1050 um over the scale), so one adjustment step is 4 points to
+        // match the ~50 um a click step means on a hand grinder.
+        //
+        // Starting windows sit inside published xBloom Studio charts, which are
+        // broad because they are derived from micron ranges. The machine is
+        // built for pour over; its espresso end is the least certain.
+        'xBloom' => [
+            'step' => 4,
+            'dial' => true,
+            'note' => 'xBloom grind setting, set in the xBloom app. Lower numbers are finer. '
+                .'A starting point: dial in by taste from here.',
+            'settings' => [
+                'Espresso' => [8, 14],
+                'Moka Pot' => [20, 26],
+                'AeroPress' => [28, 36],
+                'V60' => [34, 42],
+                'French Press' => [58, 68],
+            ],
+        ],
         'Hario Skerton Pro' => [
             'step' => 1,
             'note' => 'Counted from closed. Few clicks overall, so each one is a big jump.',
