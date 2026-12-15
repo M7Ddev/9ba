@@ -114,7 +114,7 @@ export default function SharedRecipe({ t, token, lang, onLanguage }) {
       {errorCode && <p className="error">{t.errors[errorCode] ?? t.errors.UNKNOWN}</p>}
 
       <RecipeCard t={t} recipe={recipe} title={shared.name} />
-      <BrewTimer t={t} steps={recipe.steps} />
+      <BrewTimer t={t} recipe={recipe} />
       {/* Only the grind number changes for another grinder; merging it in
           keeps a translation the friend already asked for. */}
       <SaveToMine

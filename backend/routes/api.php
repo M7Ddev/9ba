@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\BeanController;
 use App\Http\Controllers\BeanScanController;
 use App\Http\Controllers\BrewController;
 use App\Http\Controllers\HealthController;
@@ -35,8 +36,17 @@ Route::middleware(['throttle:30,1', 'access.code'])->group(function () {
     // Brew log.
     Route::get('/brews', [RecipeController::class, 'index']);
     Route::get('/brews/{brew}', [BrewController::class, 'show'])->whereNumber('brew');
+    Route::patch('/brews/{brew}', [BrewController::class, 'update'])->whereNumber('brew');
+    Route::delete('/brews/{brew}', [BrewController::class, 'destroy'])->whereNumber('brew');
     Route::post('/brews/{brew}/feedback', [RecipeController::class, 'feedback']);
     Route::post('/brews/{brew}/share', [BrewController::class, 'share'])->whereNumber('brew');
+    Route::delete('/brews/{brew}/share', [BrewController::class, 'unshare'])->whereNumber('brew');
+
+    // Bean shelf: plain storage, no Gemini call.
+    Route::get('/beans', [BeanController::class, 'index']);
+    Route::post('/beans', [BeanController::class, 'store']);
+    Route::patch('/beans/{bean}', [BeanController::class, 'update'])->whereNumber('bean');
+    Route::delete('/beans/{bean}', [BeanController::class, 'destroy'])->whereNumber('bean');
 
     // Copy a shared recipe into your own log. It writes, so it sits with the
     // other writes behind the access code; it never calls Gemini.

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Brew;
 use App\Services\Coffee\RecipeGrinderAdapter;
+use App\Support\DisplayText;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -20,13 +21,6 @@ use Illuminate\Validation\Rule;
  */
 class BrewController extends Controller
 {
-    /**
-     * Characters a recipe name may not contain: control characters, and the
-     * bidirectional overrides that can make text display differently from how
-     * it reads — the classic way to make one name look like another.
-     */
-    private const NAME_PATTERN = '/^[^\p{Cc}\x{202A}-\x{202E}\x{2066}-\x{2069}]+$/u';
-
     public function __construct(private readonly RecipeGrinderAdapter $adapter) {}
 
     /**
@@ -66,7 +60,7 @@ class BrewController extends Controller
     {
         $validated = $request->validate([
             'client_id' => ['required', 'string', 'alpha_dash', 'max:64'],
-            'name' => ['required', 'string', 'max:60', 'regex:'.self::NAME_PATTERN],
+            'name' => ['required', 'string', 'max:60', 'regex:'.DisplayText::PATTERN],
         ]);
 
         $record = $this->owned($request, $brew);
@@ -75,9 +69,7 @@ class BrewController extends Controller
             return $this->unknown();
         }
 
-        // Runs of whitespace collapse to one space, so a name cannot be padded
-        // out into something that looks empty or misaligned.
-        $record->recipe_name = trim(preg_replace('/\s+/u', ' ', $validated['name']) ?? '');
+        $record->recipe_name = DisplayText::tidy($validated['name']);
         $record->share_token ??= $this->newToken();
         $record->save();
 
@@ -85,6 +77,79 @@ class BrewController extends Controller
             'name' => $record->recipe_name,
             'share_token' => $record->share_token,
         ]);
+    }
+
+    /**
+     * DELETE /api/brews/{brew}/share  { client_id }
+     *
+     * Stops sharing: the link stops working at once. Sharing again later mints
+     * a new token, so a link that was withdrawn never comes back to life.
+     * Copies friends already saved are theirs and stay.
+     */
+    public function unshare(Request $request, int $brew): JsonResponse
+    {
+        $record = $this->owned($request, $brew);
+
+        if ($record === null) {
+            return $this->unknown();
+        }
+
+        $record->update(['share_token' => null]);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /**
+     * PATCH /api/brews/{brew}  { client_id, name?, favourite? }
+     *
+     * Renames a brew or pins it. Naming does not share it.
+     */
+    public function update(Request $request, int $brew): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:60', 'regex:'.DisplayText::PATTERN],
+            'favourite' => ['sometimes', 'required', 'boolean'],
+        ]);
+
+        $record = $this->owned($request, $brew);
+
+        if ($record === null) {
+            return $this->unknown();
+        }
+
+        if (isset($validated['name'])) {
+            $record->recipe_name = DisplayText::tidy($validated['name']);
+        }
+
+        if (isset($validated['favourite'])) {
+            $record->is_favourite = $request->boolean('favourite');
+        }
+
+        $record->save();
+
+        return response()->json([
+            'name' => $record->recipe_name,
+            'favourite' => $record->is_favourite,
+        ]);
+    }
+
+    /**
+     * DELETE /api/brews/{brew}  { client_id }
+     *
+     * Removes the brew for good, along with its share link and its rating —
+     * so it also stops counting towards get_brew_history.
+     */
+    public function destroy(Request $request, int $brew): JsonResponse
+    {
+        $record = $this->owned($request, $brew);
+
+        if ($record === null) {
+            return $this->unknown();
+        }
+
+        $record->delete();
+
+        return response()->json(['ok' => true]);
     }
 
     /**

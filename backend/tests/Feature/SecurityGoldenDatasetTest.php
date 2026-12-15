@@ -281,10 +281,10 @@ class SecurityGoldenDatasetTest extends TestCase
      * SD-007: the brew log holds brewing parameters, not people.
      *
      * One deliberate exception, recorded here so it is a decision and not a
-     * drift: `recipe_name`, the title a user gives a recipe when sharing it
-     * ("قهوة محمد"). It can contain a first name, by the user's choice, and is
-     * stored only when they share, or on a friend's saved copy of that shared
-     * recipe — SavedAndSharedRecipeTest asserts it stays null otherwise. It
+     * drift: `recipe_name`, the title a user gives a recipe when sharing or
+     * renaming it ("قهوة محمد"). It can contain a first name, by the user's
+     * choice, and is stored only when they type one, or on a friend's saved
+     * copy of a shared recipe — SavedAndSharedRecipeTest asserts it stays null otherwise. It
      * identifies nobody to the app: there are no accounts.
      */
     public function test_the_brew_log_stores_no_personal_data(): void
@@ -418,7 +418,10 @@ class SecurityGoldenDatasetTest extends TestCase
 
         $expected = [
             'api/access/check',
+            // The bean shelf; owner-only, same 404 for not-yours.
+            'api/beans',
             'api/beans/scan',
+            'api/beans/{bean}',
             'api/brews',
             // Reopen one of your own brews; owner-only, same 404 for not-yours.
             'api/brews/{brew}',

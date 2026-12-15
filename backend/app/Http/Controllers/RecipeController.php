@@ -71,7 +71,7 @@ class RecipeController extends Controller
     public function feedback(Request $request, int $brew): JsonResponse
     {
         $validated = $request->validate([
-            'feedback' => ['required', 'string', Rule::in(['sour', 'bitter', 'weak', 'perfect'])],
+            'feedback' => ['required', 'string', Rule::in(['sour', 'bitter', 'weak', 'strong', 'perfect'])],
             'client_id' => ['required', 'string', 'alpha_dash', 'max:64'],
         ]);
 
@@ -105,6 +105,8 @@ class RecipeController extends Controller
 
         $brews = Brew::query()
             ->where('client_id', $validated['client_id'])
+            // Favourites first, so the limit below can never push one out.
+            ->orderByDesc('is_favourite')
             ->latest('id')
             // Every recipe stays reopenable, so the log is the user's recipe
             // book rather than a short recent list.
@@ -114,6 +116,7 @@ class RecipeController extends Controller
                 'id' => $brew->id,
                 'name' => $brew->recipe_name,
                 'shared' => $brew->share_token !== null,
+                'favourite' => $brew->is_favourite,
                 'method' => $brew->method,
                 'origin' => $brew->origin,
                 'process' => $brew->process,

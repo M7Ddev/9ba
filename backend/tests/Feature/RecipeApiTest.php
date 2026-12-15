@@ -752,11 +752,11 @@ class RecipeApiTest extends TestCase
         });
     }
 
-    public function test_the_three_faults_send_different_diagnoses(): void
+    public function test_the_four_faults_send_different_diagnoses(): void
     {
         $prompts = [];
 
-        foreach (['sour', 'bitter', 'weak'] as $feedback) {
+        foreach (['sour', 'bitter', 'weak', 'strong'] as $feedback) {
             // A plain response rather than a sequence: a sequence holding one
             // entry is exhausted after the first iteration of this loop.
             Http::fake(['*' => Http::response($this->recipeTurn())]);
@@ -779,6 +779,11 @@ class RecipeApiTest extends TestCase
 
         // Weak must not be described as an extraction fault at all.
         $this->assertStringNotContainsString('under-extraction', $prompts['weak']);
+
+        // Strong is the same axis, the other way.
+        $this->assertStringContainsString('CONCENTRATION', $prompts['strong']);
+        $this->assertStringContainsString('RATIO weaker', $prompts['strong']);
+        $this->assertStringNotContainsString('over-extraction', $prompts['strong']);
     }
 
     /**

@@ -89,6 +89,7 @@ class BrewHistory
         $sour = $rated->where('feedback', 'sour')->count();
         $bitter = $rated->where('feedback', 'bitter')->count();
         $weak = $rated->where('feedback', 'weak')->count();
+        $strong = $rated->where('feedback', 'strong')->count();
         $perfect = $rated->where('feedback', 'perfect')->count();
 
         return [
@@ -98,6 +99,7 @@ class BrewHistory
             'reported_sour' => $sour,
             'reported_bitter' => $bitter,
             'reported_weak' => $weak,
+            'reported_strong' => $strong,
             'reported_perfect' => $perfect,
             'favourite_origin' => $this->mostCommon($brews, 'origin'),
             'favourite_method' => $this->mostCommon($brews, 'method'),
@@ -106,11 +108,11 @@ class BrewHistory
             // consistently sour AND consistently weak; those need different
             // corrections and one must not mask the other.
             'tendency' => $this->tendency($sour, $bitter, $rated->count()),
-            'strength_tendency' => $this->strengthTendency($weak, $rated->count()),
+            'strength_tendency' => $this->strengthTendency($weak, $strong, $rated->count()),
             'guidance' => 'Pre-correct for any tendency reported above, and say so in one short '
                 .'sentence in `notes`. Extraction faults (sour: grind finer or brew hotter; bitter: '
                 .'grind coarser or brew cooler) are fixed differently from strength faults (weak: use '
-                .'a stronger ratio). If both are reported, apply both — they do not conflict.',
+                .'a stronger ratio; strong: a weaker one). If both are reported, apply both — they do not conflict.',
         ];
     }
 
@@ -136,16 +138,25 @@ class BrewHistory
     }
 
     /**
-     * Whether this user's cups keep coming out thin.
+     * Whether this user's cups keep coming out thin, or too intense.
      *
      * Deliberately separate from tendency(). Weak is not "a bit sour" — it is a
      * concentration fault, fixed by a stronger ratio rather than by changing
      * extraction. Folding the two together would produce advice that grinds
      * finer to fix a watery cup, which makes it sour and no stronger.
      */
-    private function strengthTendency(int $weak, int $rated): ?string
+    private function strengthTendency(int $weak, int $strong, int $rated): ?string
     {
-        if ($weak < 2 || $weak < (int) ceil($rated * 0.3)) {
+        $threshold = max(2, (int) ceil($rated * 0.3));
+
+        if ($strong >= $threshold && $strong > $weak) {
+            return 'This user repeatedly reports cups that are TOO STRONG. Start from a weaker ratio '
+                .'than the profile default (roughly one to two points higher, e.g. 1:16 -> 1:17), '
+                .'which lowers the dose for the same volume. Do not compensate by grinding coarser alone.';
+        }
+
+        // Equal reports of both cancel out: that is inconsistency, not a palate.
+        if ($weak < $threshold || $weak <= $strong) {
             return null;
         }
 

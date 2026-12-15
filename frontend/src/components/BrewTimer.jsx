@@ -1,21 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { isMuted, keepScreenOn, playCue, rememberMuted, unlockSound } from '../lib/brewCues.js';
+import { buildTimeline, stripTime } from '../lib/brewSteps.js';
 
 /**
- * BrewTimer
- * A live countdown that walks through the recipe while you brew.
- *
- * No AI and no network: the recipe steps already start with timestamps like
- * "0:30 - Pour 60 ml...", so we parse those and highlight whichever step is
- * current. Steps without a timestamp are simply never auto-highlighted.
+ * How long to keep going after the last step of a recipe that does not say when
+ * it ends, so a forgotten timer does not hold the screen on all day.
  */
-
-/** Parse a leading "M:SS" (or "MM:SS") into seconds. Returns null if absent. */
-function parseStepTime(step) {
-  const match = /^\s*(\d{1,2}):(\d{2})/.exec(step);
-  if (!match) return null;
-
-  return Number(match[1]) * 60 + Number(match[2]);
-}
+const TRAILING_SECONDS = 180;
 
 /** Format seconds as "M:SS". */
 function formatTime(totalSeconds) {
@@ -25,37 +17,122 @@ function formatTime(totalSeconds) {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
-export default function BrewTimer({ t, steps }) {
-  const [running, setRunning] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
+/**
+ * BrewTimer
+ * Walks through the recipe while you brew: what to pour now in large text, how
+ * long until the next step, and a sound or vibration when it arrives.
+ *
+ * No AI and no network. The steps already start with timestamps, and
+ * lib/brewSteps.js reads those and the pour amounts out of them.
+ */
+export default function BrewTimer({ t, recipe }) {
+  const { steps } = recipe;
 
-  // Tick once a second while running.
+  // Milliseconds brewed before the current run, and when that run started.
+  // Measured off the clock rather than counted in ticks: phones slow a hidden
+  // page's timers right down, and the brew does not slow down with them.
+  const [banked, setBanked] = useState(0);
+  const [startedAt, setStartedAt] = useState(null);
+  const [now, setNow] = useState(0);
+  const [done, setDone] = useState(false);
+  const [muted, setMuted] = useState(isMuted);
+  const cuedPhase = useRef(-1);
+
+  const { phases, end } = useMemo(
+    () =>
+      buildTimeline(
+        recipe.steps,
+        recipe.total_time,
+        // Iced: water_ml includes the ice, which is never poured.
+        (recipe.ice_grams > 0 && recipe.brew_water_ml) || recipe.water_ml || Infinity,
+      ),
+    [recipe],
+  );
+
+  const running = startedAt !== null;
+  const elapsedMs = banked + (running ? Math.max(0, now - startedAt) : 0);
+  const elapsed = Math.floor(elapsedMs / 1000);
+  const begun = elapsedMs > 0 || running;
+
+  // The last phase whose time has come. (findLastIndex is missing on iOS 15.3
+  // and older.)
+  const phaseIndex = phases.filter((phase) => phase.start <= elapsed).length - 1;
+  const phase = phases[phaseIndex] ?? null;
+  const next = phases[phaseIndex + 1] ?? null;
+  const nextAt = next?.start ?? end;
+  const untilNext = nextAt !== null ? Math.max(0, nextAt - elapsed) : null;
+
   useEffect(() => {
     if (!running) return undefined;
 
-    const id = setInterval(() => setElapsed((value) => value + 1), 1000);
+    const id = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(id);
   }, [running]);
 
-  const stepTimes = steps.map(parseStepTime);
+  useEffect(() => (running ? keepScreenOn() : undefined), [running]);
 
-  // The current step is the last one whose timestamp has passed.
-  let activeIndex = -1;
-  stepTimes.forEach((time, index) => {
-    if (time !== null && time <= elapsed) activeIndex = index;
-  });
+  // Announce each step once, as it arrives.
+  useEffect(() => {
+    if (!running || phaseIndex < 0 || cuedPhase.current === phaseIndex) return;
+    cuedPhase.current = phaseIndex;
+    playCue('step', muted);
+  }, [running, phaseIndex, muted]);
 
-  // The next upcoming timestamp, for the countdown readout.
-  const nextTime = stepTimes.find((time) => time !== null && time > elapsed) ?? null;
+  // Stop at the end of the brew.
+  useEffect(() => {
+    if (!running || phases.length === 0) return;
+
+    const stopAt = end ?? phases[phases.length - 1].start + TRAILING_SECONDS;
+    if (elapsed < stopAt) return;
+
+    setBanked(stopAt * 1000);
+    setStartedAt(null);
+    setDone(true);
+    if (end !== null) playCue('done', muted);
+  }, [running, elapsed, end, phases, muted]);
+
+  function toggle() {
+    if (running) {
+      setBanked(elapsedMs);
+      setStartedAt(null);
+      return;
+    }
+
+    unlockSound();
+    const time = Date.now();
+    setNow(time);
+    setStartedAt(time);
+  }
 
   function reset() {
-    setRunning(false);
-    setElapsed(0);
+    setStartedAt(null);
+    setBanked(0);
+    setDone(false);
+    cuedPhase.current = -1;
+  }
+
+  function toggleMuted() {
+    setMuted(!muted);
+    rememberMuted(!muted);
+  }
+
+  /** "Pour to 120 ml". */
+  function pourText(pour) {
+    return (
+      <>
+        {pour.kind === 'until' ? t.pourUntil : t.pourAmount} <bdi>{`${pour.amount} ${t.ml}`}</bdi>
+      </>
+    );
   }
 
   return (
     <section className="panel timer">
-      <h2 className="panel-title">{t.timerTitle}</h2>
+      <div className="timer-title-row">
+        <h2 className="panel-title">{t.timerTitle}</h2>
+        <button type="button" className="btn btn-ghost btn-small" onClick={toggleMuted}>
+          {muted ? `🔕 ${t.soundOff}` : `🔔 ${t.soundOn}`}
+        </button>
+      </div>
 
       <div className="timer-head">
         <span className="timer-clock" dir="ltr">
@@ -63,25 +140,58 @@ export default function BrewTimer({ t, steps }) {
         </span>
 
         <div className="timer-actions">
-          <button type="button" className="btn btn-primary btn-small" onClick={() => setRunning((r) => !r)}>
-            {running ? t.pause : elapsed > 0 ? t.resume : t.start}
-          </button>
-          <button type="button" className="btn btn-ghost btn-small" onClick={reset} disabled={elapsed === 0}>
+          {!done && (
+            <button type="button" className="btn btn-primary" onClick={toggle}>
+              {running ? t.pause : begun ? t.resume : t.start}
+            </button>
+          )}
+          <button type="button" className="btn btn-ghost" onClick={reset} disabled={!begun}>
             {t.reset}
           </button>
         </div>
       </div>
 
-      {nextTime !== null && (
-        <p className="hint" dir="auto">
-          {t.nextStepIn} {formatTime(nextTime - elapsed)}
-        </p>
+      {/* The instruction in force right now, readable from arm's length. */}
+      {begun && (phase || done) && (
+        <div className="timer-now">
+          <div aria-live="polite">
+            {done ? (
+              <p className="timer-now-main">{t.timerDone}</p>
+            ) : (
+              <>
+                {phase.pour && <p className="timer-now-main">{pourText(phase.pour)}</p>}
+                {phase.steps.map((step, index) => (
+                  <p key={index} className={phase.pour ? 'timer-now-detail' : 'timer-now-detail timer-now-lead'}>
+                    <bdi>{stripTime(step)}</bdi>
+                  </p>
+                ))}
+              </>
+            )}
+          </div>
+
+          {!done && untilNext !== null && (
+            <>
+              <div className="timer-bar" aria-hidden="true">
+                <span
+                  style={{
+                    width: `${Math.min(100, ((elapsedMs / 1000 - phase.start) / (nextAt - phase.start)) * 100)}%`,
+                  }}
+                />
+              </div>
+              <p className={`timer-next${untilNext <= 5 ? ' timer-next-soon' : ''}`}>
+                {next ? t.nextStepIn : t.finishIn} <bdi dir="ltr">{formatTime(untilNext)}</bdi>
+                {next?.pour && <> — {pourText(next.pour)}</>}
+              </p>
+            </>
+          )}
+        </div>
       )}
 
       <ol className="steps timer-steps">
         {steps.map((step, index) => (
-          <li key={index} className={index === activeIndex ? 'step-active' : undefined}>
-            {step}
+          <li key={index} className={begun && !done && phase?.indices.includes(index) ? 'step-active' : undefined}>
+            {/* The recipe can be in the other language from the page. */}
+            <bdi>{step}</bdi>
           </li>
         ))}
       </ol>

@@ -127,7 +127,7 @@ export async function scanBag(file) {
  * the user, so the caller ignores the result.
  *
  * @param {number} brewId
- * @param {'sour'|'bitter'|'perfect'} feedback
+ * @param {'sour'|'bitter'|'weak'|'strong'|'perfect'} feedback
  */
 export async function recordFeedback(brewId, feedback) {
   if (!brewId) return;
@@ -249,7 +249,7 @@ export async function translateRecipe({ language, recipe }) {
  * @param {string} params.language
  * @param {object} params.setup
  * @param {object} params.recipe            The recipe the user actually brewed.
- * @param {'sour'|'bitter'} params.feedback
+ * @param {'sour'|'bitter'|'weak'|'strong'} params.feedback
  */
 export async function adjustRecipe({ language, setup, recipe, feedback }) {
   return postJson('/api/recipes/adjust', {
@@ -401,3 +401,53 @@ export async function saveShared(token, grinder) {
 
   return payload;
 }
+
+/**
+ * POST / PATCH / DELETE as this browser's client. Throws the backend's error
+ * code; 'VALIDATION' for a 422, whose body has `errors` rather than `error`.
+ *
+ * @returns {Promise<object>} The JSON payload.
+ */
+async function send(method, path, body = {}) {
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers: headers({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ ...body, client_id: getClientId() }),
+    });
+  } catch (error) {
+    console.error('[BrewMaster] Could not reach the API:', error);
+    throw new Error('API_UNREACHABLE');
+  }
+
+  const payload = await response.json().catch(() => null);
+
+  if (!response.ok || payload === null) {
+    const code = { 422: 'VALIDATION', 429: 'RATE_LIMIT' }[response.status];
+    throw new Error(code ?? payload?.error ?? 'UNKNOWN');
+  }
+
+  return payload;
+}
+
+/** Rename a brew and/or pin it: { name?, favourite? }. Does not share it. */
+export const updateBrew = (id, changes) => send('PATCH', `/api/brews/${id}`, changes);
+
+/** Delete a brew for good, with its share link and its rating. */
+export const deleteBrew = (id) => send('DELETE', `/api/brews/${id}`);
+
+/** Stop sharing a brew: its link stops working, and never works again. */
+export const unshareBrew = (id) => send('DELETE', `/api/brews/${id}/share`);
+
+/** The bags on this browser's shelf, newest first; [] if they cannot load. */
+export const fetchBeans = () =>
+  getJson(`/api/beans?client_id=${encodeURIComponent(getClientId())}`, 'beans').catch(() => []);
+
+/** @param {{label, origin, process, roast, flavor_notes, roasted_on}} bean */
+export const saveBean = async (bean) => (await send('POST', '/api/beans', bean)).bean;
+
+/** @param {{label, roasted_on}} changes */
+export const updateBean = async (id, changes) => (await send('PATCH', `/api/beans/${id}`, changes)).bean;
+
+export const deleteBean = (id) => send('DELETE', `/api/beans/${id}`);

@@ -8,13 +8,24 @@ import {
   GRINDERS,
 } from '../i18n/translations.js';
 import BagScanner from './BagScanner.jsx';
+import BeanShelf from './BeanShelf.jsx';
 
 /**
  * RecipeForm
  * The four inputs that describe the user's setup. Values are the canonical
  * English terms (that is what Gemini receives); only the labels are localised.
  */
-export default function RecipeForm({ t, setup, onChange, onSubmit, onScanned, loading, canSubmit }) {
+export default function RecipeForm({
+  t,
+  lang,
+  setup,
+  scannedName,
+  onChange,
+  onSubmit,
+  onScanned,
+  loading,
+  canSubmit,
+}) {
   // Small helper so each control updates one field of the setup object.
   const update = (field) => (event) => onChange({ ...setup, [field]: event.target.value });
 
@@ -143,6 +154,9 @@ export default function RecipeForm({ t, setup, onChange, onSubmit, onScanned, lo
 
       {/* Fastest path: let Gemini read the label instead of typing it. */}
       <BagScanner t={t} onScanned={onScanned} disabled={!canSubmit || loading} />
+
+      {/* Faster still: a bag entered before. */}
+      <BeanShelf t={t} lang={lang} setup={setup} onChange={onChange} scannedName={scannedName} />
 
       <div className="grid">
         <label className="field">

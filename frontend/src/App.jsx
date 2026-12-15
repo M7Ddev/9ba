@@ -21,6 +21,8 @@ import {
   recordFeedback,
   fetchBrews,
   fetchBrew,
+  updateBrew,
+  deleteBrew,
   checkHealth,
 } from './lib/api.js';
 
@@ -86,6 +88,10 @@ export default function App() {
   // The log row being reopened, so it can show progress and others wait.
   const [openingId, setOpeningId] = useState(null);
   const recipeRef = useRef(null);
+
+  // { value } after a bag scan, so the shelf can offer to keep it. An object,
+  // so scanning the same bag twice still counts as a new scan.
+  const [scannedName, setScannedName] = useState(null);
 
   // Set when the backend requires an access code and we do not have a valid one.
   const [locked, setLocked] = useState(false);
@@ -163,6 +169,7 @@ export default function App() {
       roast: beans.roast,
       flavorNotes: beans.flavor_notes || current.flavorNotes,
     }));
+    setScannedName({ value: beans.bean_name ?? '' });
   }
 
   const backendReady = health?.ok === true && health?.key_configured === true;
@@ -291,6 +298,27 @@ export default function App() {
     }
   }
 
+  /** Rename or pin a brew from the log. Throws, so the row can show why. */
+  async function handleUpdateBrew(id, changes) {
+    const result = await updateBrew(id, changes);
+    if (id === brewId) setBrewName(result.name);
+    refreshLog();
+  }
+
+  /** Delete a brew; if it is the one on screen, clear that too. */
+  async function handleDeleteBrew(id) {
+    await deleteBrew(id);
+
+    if (id === brewId) {
+      setRecipe(null);
+      setRecipeLang(null);
+      setBrewId(null);
+      setBrewName(null);
+      setShareToken(null);
+    }
+    refreshLog();
+  }
+
   /**
    * Translate the displayed recipe into the current language.
    * Keeps the brewing numbers identical — unlike handleGenerate, which asks the
@@ -369,6 +397,8 @@ export default function App() {
 
         <RecipeForm
           t={t}
+          lang={lang}
+          scannedName={scannedName}
           setup={setup}
           onChange={setSetup}
           onSubmit={handleGenerate}
@@ -412,7 +442,8 @@ export default function App() {
             <div ref={recipeRef} className="scroll-anchor">
               <RecipeCard t={t} recipe={recipe} title={brewName} />
             </div>
-            <BrewTimer t={t} steps={recipe.steps} />
+            {/* Keyed by brew, so a new recipe starts its own clock. */}
+            <BrewTimer key={`timer-${brewId}`} t={t} recipe={recipe} />
             <FeedbackBar t={t} onFeedback={handleFeedback} loading={adjusting} satisfied={satisfied} />
 
             {/* Only a logged brew can be shared: the link points at its row. */}
@@ -428,6 +459,10 @@ export default function App() {
                   setShareToken(result.share_token);
                   refreshLog();
                 }}
+                onUnshared={() => {
+                  setShareToken(null);
+                  refreshLog();
+                }}
               />
             )}
           </>
@@ -440,6 +475,8 @@ export default function App() {
               activeId={brewId}
               openingId={openingId}
               onOpen={handleOpenBrew}
+              onUpdate={handleUpdateBrew}
+              onDelete={handleDeleteBrew}
             />
           </>
         )}

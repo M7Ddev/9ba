@@ -291,15 +291,15 @@ class GeminiAgent
      *
      * @param  array{method: string, roast: string, amount_ml: int, taste: string}  $setup
      * @param  array<string, mixed>  $recipe  The recipe the user actually brewed.
-     * @param  'sour'|'bitter'|'weak'  $feedback
+     * @param  'sour'|'bitter'|'weak'|'strong'  $feedback
      * @return array<string, mixed>
      *
      * @throws AgentException
      */
     public function adjust(array $setup, array $recipe, string $feedback, string $language): array
     {
-        // Sour and bitter are extraction faults; weak is a concentration fault.
-        // They are different axes of the brewing control chart and have
+        // Sour and bitter are extraction faults; weak and strong are
+        // concentration faults. They are different axes of the brewing control chart and have
         // different fixes — grinding finer for a watery cup makes it sour
         // without making it any stronger.
         $symptom = match ($feedback) {
@@ -316,8 +316,16 @@ class GeminiAgent
                 .'simply grind finer — that pushes extraction up and risks bitterness while leaving '
                 .'the drink just as thin. Only adjust grind or temperature as well if extraction also '
                 .'looks low.',
+            'strong' => 'The cup tasted TOO STRONG — heavy and intense, though not necessarily bitter. '
+                .'This is a CONCENTRATION problem, not an extraction one: there is too much coffee for '
+                .'the water. Fix it primarily by making the RATIO weaker (more parts water per part '
+                .'coffee, e.g. 1:15 -> 1:16.5), which lowers the dose for the same volume. Do NOT '
+                .'simply grind coarser — that lowers extraction and risks sourness while the drink '
+                .'stays just as heavy.',
             default => 'The cup was not right. Diagnose the most likely cause.',
         };
+
+        [$sameGrind, $movedGrind] = $this->grindOptions($setup, $recipe, $feedback);
 
         $prompt = implode("\n", [
             'The user brewed this recipe:',
@@ -335,6 +343,8 @@ class GeminiAgent
                 $setup['taste'],
             ),
             "Beans: {$setup['origin']}, {$setup['process']} process.",
+            "Served: {$setup['serve']}.",
+            ...$this->grindOptionLines($setup, $sameGrind, $movedGrind),
             '',
             $symptom,
             '',
@@ -349,7 +359,140 @@ class GeminiAgent
             $this->languageDirective($language),
         ]);
 
-        return $this->run($prompt, $language);
+        $adjusted = $this->run($prompt, $language, correction: [
+            'feedback' => $feedback,
+            'recipe' => $recipe,
+            'setup' => $setup,
+        ]);
+
+        // The model chooses WHETHER the grind moves; the number is one of ours.
+        // When its answer is neither option, a changed description means it did.
+        $moved = $movedGrind !== $sameGrind && match ($adjusted['grind_clicks'] ?? '') {
+            $movedGrind => true,
+            $sameGrind => false,
+            default => ($adjusted['grind_size'] ?? '') !== ($recipe['grind_size'] ?? ''),
+        };
+        $adjusted['grind_clicks'] = $moved ? $movedGrind : $sameGrind;
+
+        return $adjusted;
+    }
+
+    /**
+     * The grinder setting if the grind stays, and if it moves one step the way
+     * this complaint calls for. Both '' when there are no numbers for the
+     * grinder; identical for a strength complaint, which is not about grind.
+     *
+     * @param  array<string, mixed>  $setup
+     * @param  array<string, mixed>  $recipe
+     * @return array{string, string}
+     */
+    private function grindOptions(array $setup, array $recipe, string $feedback): array
+    {
+        $grinder = (string) ($setup['grinder'] ?? 'Other');
+        $same = (string) ($recipe['grind_clicks'] ?? '');
+
+        // A recipe without a usable setting gets the standard one for its beans.
+        if ($this->grinder->shiftLabel($same, $grinder, 'finer') === null) {
+            $profile = $this->profiler->profile($setup);
+            $setting = $this->grinder->calibrate([
+                'grinder' => $grinder,
+                'method' => $setup['method'],
+                'adjustment' => GrinderCalibrator::adjustmentForProfile($profile),
+            ]);
+            $same = ($setting['clicks_available'] ?? false) ? $setting['clicks_label'] : '';
+        }
+
+        $direction = match ($feedback) {
+            'sour' => 'finer',
+            'bitter' => 'coarser',
+            default => null,
+        };
+
+        return [
+            $same,
+            $direction === null ? $same : ($this->grinder->shiftLabel($same, $grinder, $direction) ?? $same),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $setup
+     * @return list<string>
+     */
+    private function grindOptionLines(array $setup, string $same, string $moved): array
+    {
+        if ($same === '') {
+            return [];
+        }
+
+        return [
+            "Grinder: {$setup['grinder']}, currently set to \"{$same}\".",
+            $moved === $same
+                ? "Keep `grind_clicks` at exactly \"{$same}\"."
+                : "If you change the grind, set `grind_clicks` to exactly \"{$moved}\"; if you do not, keep "
+                    ."\"{$same}\". Never write any other setting.",
+        ];
+    }
+
+    /**
+     * Hold the ratio call of an adjustment to what the user actually reported.
+     *
+     * Two things are not the model's to decide. The serve style: without it an
+     * iced recipe comes back with no ice split. And, for a strength complaint,
+     * the direction: "too strong" must never produce the same or a stronger
+     * cup, and the fix keeps the volume and moves the dose.
+     *
+     * @param  array<string, mixed>  $args
+     * @param  array{feedback: string, recipe: array<string, mixed>, setup: array<string, mixed>}  $correction
+     * @return array<string, mixed>
+     */
+    private function enforceCorrection(array $args, array $correction): array
+    {
+        ['feedback' => $feedback, 'recipe' => $recipe, 'setup' => $setup] = $correction;
+
+        $args['serve'] = $setup['serve'] ?? 'Hot';
+
+        if (filled($setup['ice_grams'] ?? null)) {
+            $args['ice_grams'] = $setup['ice_grams'];
+        }
+
+        $direction = match ($feedback) {
+            'weak' => -1,
+            'strong' => 1,
+            default => 0,
+        };
+        $previous = $this->ratioParts((string) ($recipe['ratio'] ?? ''));
+
+        if ($direction === 0 || $previous === null) {
+            return $args;
+        }
+
+        // A dose passed here would be the old one, and would cancel the change.
+        unset($args['coffee_grams']);
+        $args['water_ml'] = $recipe['water_ml'];
+
+        $method = config("coffee.methods.{$setup['method']}");
+        $proposed = $this->ratioParts((string) ($args['ratio'] ?? ''));
+
+        // Less than 3% (half a point at 1:16) is no change anyone would taste.
+        $smallest = $previous * 0.03;
+
+        if ($proposed === null || ($proposed - $previous) * $direction < $smallest) {
+            $proposed = $previous * (1 + 0.1 * $direction);
+        }
+
+        // Stay inside the method's range, unless the cup being corrected was
+        // already at its edge: clamping there would undo the correction. The
+        // calculator only accepts a ratio out there when it is given as a dose.
+        if ($direction === 1 ? $previous >= $method['max'] : $previous <= $method['min']) {
+            $args['coffee_grams'] = round($recipe['water_ml'] / $proposed, 1);
+
+            return $args;
+        }
+
+        $proposed = min($method['max'], max($method['min'], $proposed));
+        $args['ratio'] = '1:'.rtrim(rtrim(number_format($proposed, 1, '.', ''), '0'), '.');
+
+        return $args;
     }
 
     /**
@@ -396,6 +539,8 @@ class GeminiAgent
             'water_ml' => $recipe['water_ml'],
             'water_temp_c' => $recipe['water_temp_c'],
             'ratio' => $recipe['ratio'],
+            // Optional on the request, so only restored when they were sent.
+            ...array_intersect_key($recipe, array_flip(['brew_water_ml', 'ice_grams', 'grind_clicks'])),
         ]);
     }
 
@@ -481,7 +626,7 @@ class GeminiAgent
      *
      * @throws AgentException
      */
-    private function run(string $prompt, string $language, bool $withTools = true, array $setup = []): array
+    private function run(string $prompt, string $language, bool $withTools = true, array $setup = [], ?array $correction = null): array
     {
         // The running conversation. Each turn is appended so the model keeps
         // full context across tool calls.
@@ -561,6 +706,10 @@ class GeminiAgent
             foreach ($this->executionOrder($calls) as $index) {
                 $name = $calls[$index]['functionCall']['name'];
                 $args = $calls[$index]['functionCall']['args'] ?? [];
+
+                if ($correction !== null && $name === 'calculate_brew_ratio') {
+                    $args = $this->enforceCorrection($args, $correction);
+                }
 
                 $result = $this->callTool($name, $args, $profile, $setup);
 

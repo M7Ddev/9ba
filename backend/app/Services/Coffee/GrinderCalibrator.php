@@ -126,6 +126,32 @@ class GrinderCalibrator
     }
 
     /**
+     * A setting moved one step from where it is, e.g. "38-46 on the dial" ->
+     * "34-42 on the dial". Relative to the recipe the user actually brewed, not
+     * to the standard window, so repeated corrections add up.
+     *
+     * @param  'finer'|'coarser'  $direction
+     * @return string|null Null if the grinder or the label is not one we know.
+     */
+    public function shiftLabel(string $label, string $grinderKey, string $direction): ?string
+    {
+        $grinder = config("coffee.grinders.{$grinderKey}");
+
+        if (($grinder['settings'] ?? []) === []
+            || preg_match('/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?) (clicks|on the dial)$/', trim($label), $match) !== 1) {
+            return null;
+        }
+
+        $step = (float) $grinder['step'];
+        $shift = $direction === 'finer' ? -$step : $step;
+
+        $min = max($step, (float) $match[1] + $shift);
+        $max = max($min + $step, (float) $match[2] + $shift);
+
+        return $this->format($min).'-'.$this->format($max).' '.$match[3];
+    }
+
+    /**
      * The grind adjustment a bean profile calls for: 'coarser', 'finer' or
      * 'none'. The processing method decides this, not the model or the user —
      * naturals extract fast and need coarser, whoever is asking.

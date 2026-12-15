@@ -3,10 +3,10 @@
  * The adjust loop. Anything other than "perfect" sends the current recipe back
  * to Gemini for a diagnosis and fix; "perfect" just confirms.
  *
- * The three faults are not variations of one another. Sour and bitter are
- * EXTRACTION problems, corrected with grind, temperature and time. Weak is a
- * CONCENTRATION problem — the extraction may be fine, there is simply too little
- * coffee for the water — and is corrected with the ratio. The backend keeps them
+ * The faults are not variations of one another. Sour and bitter are
+ * EXTRACTION problems, corrected with grind, temperature and time. Weak and
+ * strong are CONCENTRATION problems — the extraction may be fine, there is simply
+ * too little or too much coffee for the water — corrected with the ratio. The backend keeps them
  * on separate axes for exactly this reason.
  */
 export default function FeedbackBar({ t, onFeedback, loading, satisfied }) {
@@ -41,7 +41,15 @@ export default function FeedbackBar({ t, onFeedback, loading, satisfied }) {
         </button>
         <button
           type="button"
-          className="btn btn-primary"
+          className="btn btn-outline"
+          onClick={() => onFeedback('strong')}
+          disabled={loading}
+        >
+          {t.tooStrong}
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary feedback-perfect"
           onClick={() => onFeedback('perfect')}
           disabled={loading}
         >

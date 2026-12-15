@@ -12,10 +12,11 @@ use Illuminate\Database\Eloquent\Model;
  * @property array<string, mixed> $recipe
  * @property array<string, mixed>|null $setup The form as submitted; null on old rows
  * @property string|null $language 'ar' | 'en' — the language of the recipe prose
- * @property string|null $recipe_name What the owner called it when sharing
+ * @property string|null $recipe_name What the owner called it, if anything
  * @property string|null $share_token Null until shared
  * @property string|null $saved_from The share token this brew was saved from, if any
- * @property string|null $feedback 'sour' | 'bitter' | 'weak' | 'perfect' | null
+ * @property bool $is_favourite Pinned to the top of the owner's log
+ * @property string|null $feedback 'sour' | 'bitter' | 'weak' | 'strong' | 'perfect' | null
  */
 class Brew extends Model
 {
@@ -37,6 +38,7 @@ class Brew extends Model
         'recipe_name',
         'share_token',
         'saved_from',
+        'is_favourite',
     ];
 
     protected function casts(): array
@@ -45,6 +47,7 @@ class Brew extends Model
             'recipe' => 'array',
             'setup' => 'array',
             'amount_ml' => 'integer',
+            'is_favourite' => 'boolean',
         ];
     }
 }

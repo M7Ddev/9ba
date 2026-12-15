@@ -1,3 +1,5 @@
+import { parseGrindLabel } from '../lib/grindLabel.js';
+
 /**
  * RecipeCard
  * Renders the JSON recipe returned by Gemini: three big numbers at the top,
@@ -7,6 +9,8 @@
  * is rendered conditionally. `title` replaces the heading for a named recipe.
  */
 export default function RecipeCard({ t, recipe, title }) {
+  const grind = parseGrindLabel(recipe.grind_clicks, t);
+
   return (
     <section className="panel recipe">
       {/* A named (shared) recipe shows its name; otherwise the generic title. */}
@@ -77,7 +81,15 @@ export default function RecipeCard({ t, recipe, title }) {
         {recipe.grind_clicks && (
           <div className="detail">
             <dt>{t.clicks}</dt>
-            <dd dir="ltr">{recipe.grind_clicks}</dd>
+            <dd>
+              {grind ? (
+                <>
+                  <bdi dir="ltr">{grind.range}</bdi> {grind.unit}
+                </>
+              ) : (
+                <bdi>{recipe.grind_clicks}</bdi>
+              )}
+            </dd>
           </div>
         )}
       </dl>
@@ -99,7 +111,7 @@ export default function RecipeCard({ t, recipe, title }) {
       <h3 className="section-title">{t.steps}</h3>
       <ol className="steps">
         {recipe.steps.map((step, index) => (
-          <li key={index}>{step}</li>
+          <li key={index}><bdi>{step}</bdi></li>
         ))}
       </ol>
 

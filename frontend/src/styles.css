@@ -265,6 +265,42 @@ select.input {
   background-color: var(--cream);
 }
 
+/* Deletes and other things that cannot be undone; always a second tap. */
+.btn-danger {
+  background-color: var(--white);
+  color: var(--error);
+  border-color: var(--error);
+}
+
+.link-button {
+  align-self: flex-start;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--brown-soft);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link-danger {
+  color: var(--error);
+}
+
+/* "Are you sure" text with its two buttons. */
+.confirm-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.confirm-row .hint {
+  flex: 1 1 200px;
+  margin: 0;
+}
+
 .btn-block {
   width: 100%;
 }
@@ -480,6 +516,91 @@ label.btn {
   object-fit: cover;
 }
 
+/* ---------- Bean shelf ---------- */
+
+.shelf {
+  margin-bottom: var(--gap);
+}
+
+.shelf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.chip {
+  max-width: 100%;
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--brown-dark);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.chip-on {
+  border-color: var(--brown);
+  background-color: var(--brown);
+  color: var(--white);
+}
+
+.chip-add {
+  border-style: dashed;
+  color: var(--brown);
+}
+
+.shelf-picked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.shelf-age {
+  flex: 1 1 160px;
+  font-size: 0.85rem;
+  color: var(--brown-soft);
+}
+
+.shelf-editor {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* iOS sizes date inputs by their content unless told otherwise. */
+.shelf-editor .input {
+  min-width: 0;
+  min-height: 46px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.shelf-editor-hint,
+.shelf-editor-actions {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.shelf-editor-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.shelf-error {
+  margin-top: 10px;
+}
+
 /* ---------- Brew timer ---------- */
 
 .timer-head {
@@ -511,6 +632,66 @@ label.btn {
   padding: 6px 10px;
   border-radius: var(--radius);
   transition: background-color 0.2s ease;
+}
+
+.timer-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Read from arm's length, with a kettle in one hand. */
+.timer-now {
+  margin-top: 16px;
+  padding: 18px 16px;
+  background-color: var(--cream);
+  border: 1px solid var(--brown);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.timer-now p {
+  margin: 0;
+}
+
+.timer-now .timer-now-main {
+  font-size: clamp(1.9rem, 9vw, 2.8rem);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--brown);
+}
+
+.timer-now-detail {
+  color: var(--brown-dark);
+}
+
+.timer-now-lead {
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+.timer-bar {
+  height: 6px;
+  margin: 14px 0 10px;
+  border-radius: 999px;
+  background-color: var(--border);
+  overflow: hidden;
+}
+
+.timer-bar span {
+  display: block;
+  height: 100%;
+  background-color: var(--brown);
+}
+
+.timer-next {
+  font-weight: 600;
+  color: var(--brown-soft);
+}
+
+.timer-next-soon {
+  color: var(--brown);
 }
 
 /* The step whose timestamp has arrived. */
@@ -594,6 +775,68 @@ label.btn {
   cursor: progress;
 }
 
+/* Star, recipe, options — then the options panel on its own line. */
+.log-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  border-top: 1px solid var(--border);
+}
+
+.log-item .log-open {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  border-top: 0;
+}
+
+.log-star,
+.log-manage {
+  flex: 0 0 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 1.3rem;
+  line-height: 1;
+  color: var(--brown-soft);
+  cursor: pointer;
+}
+
+.log-star-on {
+  color: var(--brown);
+}
+
+.log-star:focus-visible,
+.log-manage:focus-visible,
+.chip:focus-visible,
+.link-button:focus-visible {
+  outline: 2px solid var(--brown);
+  outline-offset: -2px;
+}
+
+.log-manage-panel {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 8px 14px;
+}
+
+.log-rename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.log-rename .input {
+  flex: 1 1 160px;
+  width: auto;
+  min-width: 0;
+}
+
 /* The recipe currently on screen. */
 .log-row-active {
   box-shadow: inset 3px 0 0 var(--brown);
@@ -627,7 +870,8 @@ label.btn {
   gap: 6px;
 }
 
-.log-tag-weak {
+.log-tag-weak,
+.log-tag-strong {
   color: var(--brown);
   border-color: var(--brown);
 }
@@ -692,7 +936,7 @@ label.btn {
 }
 
 .save-mine-done a {
-  color: var(--accent);
+  color: var(--brown);
   font-weight: 600;
 }
 
@@ -776,9 +1020,14 @@ label.btn {
   gap: 10px;
 }
 
+/* Four faults in pairs, then "perfect" on its own line. */
 .feedback-buttons .btn {
-  flex: 1;
+  flex: 1 1 40%;
   min-width: 120px;
+}
+
+.feedback-buttons .feedback-perfect {
+  flex-basis: 100%;
 }
 
 /* ---------- Access gate ---------- */
@@ -846,10 +1095,6 @@ label.btn {
 
   .stat-value {
     font-size: 1.6rem;
-  }
-
-  .feedback-buttons .btn {
-    flex-basis: 100%;
   }
 
   /* Full-width controls are easier to hit with a thumb. */

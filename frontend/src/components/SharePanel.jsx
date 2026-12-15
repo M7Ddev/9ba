@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { shareBrew, shareUrl } from '../lib/api.js';
+import { shareBrew, shareUrl, unshareBrew } from '../lib/api.js';
 
 const NAME_MAX = 60;
 
@@ -12,19 +12,26 @@ const NAME_MAX = 60;
  *
  * Mounted with key={brewId} by App, so switching recipes starts it fresh.
  */
-export default function SharePanel({ t, brewId, initialName, initialToken, onShared }) {
+export default function SharePanel({ t, brewId, initialName, initialToken, onShared, onUnshared }) {
   const [name, setName] = useState(initialName ?? '');
   const [token, setToken] = useState(initialToken ?? null);
   const [savedName, setSavedName] = useState(initialName ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   const linkRef = useRef(null);
   const copiedTimer = useRef(null);
 
   // Never leave a timer running against an unmounted component.
   useEffect(() => () => clearTimeout(copiedTimer.current), []);
+
+  // It can be renamed from the log while this panel is open.
+  useEffect(() => {
+    setName(initialName ?? '');
+    setSavedName(initialName ?? '');
+  }, [initialName]);
 
   const trimmed = name.trim();
   const link = token ? shareUrl(token) : '';
@@ -49,6 +56,22 @@ export default function SharePanel({ t, brewId, initialName, initialToken, onSha
       onShared?.(result);
     } catch (failure) {
       setError(failure.message === 'VALIDATION' ? t.shareNameError : t.shareFailed);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleUnshare() {
+    setBusy(true);
+    setError(null);
+
+    try {
+      await unshareBrew(brewId);
+      setToken(null);
+      setConfirming(false);
+      onUnshared?.();
+    } catch {
+      setError(t.unshareFailed);
     } finally {
       setBusy(false);
     }
@@ -135,6 +158,22 @@ export default function SharePanel({ t, brewId, initialName, initialToken, onSha
               )}
             </div>
           </div>
+
+          {confirming ? (
+            <div className="confirm-row">
+              <span className="hint">{t.unshareWarning}</span>
+              <button type="button" className="btn btn-danger btn-small" onClick={handleUnshare} disabled={busy}>
+                {t.unshareConfirm}
+              </button>
+              <button type="button" className="btn btn-ghost btn-small" onClick={() => setConfirming(false)}>
+                {t.cancel}
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="link-button" onClick={() => setConfirming(true)}>
+              {t.unshare}
+            </button>
+          )}
         </div>
       )}
     </section>
