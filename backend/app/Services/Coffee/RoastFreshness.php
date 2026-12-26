@@ -119,15 +119,8 @@ class RoastFreshness
         }
 
         if ($freshness['grind_shift'] === 'finer') {
-            // One step finer, netted against what the processing method wants.
-            // GrinderCalibrator reads the words "coarser" and "finer", so the
-            // cancelled case must contain neither.
-            $wanted = (string) ($profile['grind_adjustment'] ?? '');
-            $profile['grind_adjustment'] = match (true) {
-                str_contains($wanted, 'two steps coarser') => 'one step coarser: one step back for the age of the beans',
-                str_contains($wanted, 'coarser') => 'none: the age of the beans cancels the step the processing method asked for',
-                default => 'one step finer, for the age of the beans',
-            };
+            // One step finer, added to whatever the processing method wants.
+            $profile = GrinderCalibrator::shiftGrind($profile, -1, 'one step finer for the age of the beans');
         }
 
         $profile['roast_freshness'] = $freshness + [

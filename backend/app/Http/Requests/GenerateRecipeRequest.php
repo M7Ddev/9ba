@@ -54,6 +54,9 @@ class GenerateRecipeRequest extends FormRequest
             // show each step as the agent takes it. Not part of the setup.
             'progress_id' => ['nullable', 'string', 'regex:/^[A-Za-z0-9-]{16,64}$/'],
 
+            // Off switch for learning from past ratings. Absent means on.
+            'use_taste_profile' => ['sometimes', 'boolean'],
+
             'roasted_on' => ['nullable', 'date_format:Y-m-d', 'after:2015-01-01', 'before_or_equal:tomorrow'],
 
             'serve' => ['nullable', 'string', Rule::in(config('coffee.serve_styles'))],
@@ -89,6 +92,7 @@ class GenerateRecipeRequest extends FormRequest
             'ice_grams' => $this->filled('ice_grams') ? (float) $this->input('ice_grams') : null,
             'client_id' => $this->string('client_id')->toString(),
             'roasted_on' => $this->filled('roasted_on') ? $this->string('roasted_on')->toString() : null,
+            'use_taste_profile' => $this->has('use_taste_profile') ? $this->boolean('use_taste_profile') : true,
             // Collapse whitespace so the prompt cannot be reshaped with newlines.
             'flavor_notes' => trim(preg_replace('/\s+/u', ' ', $this->string('flavor_notes')->toString()) ?? ''),
         ];

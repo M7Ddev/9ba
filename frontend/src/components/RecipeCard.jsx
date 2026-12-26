@@ -1,5 +1,6 @@
 import { parseGrindLabel } from '../lib/grindLabel.js';
 import { freshnessLine } from '../lib/brewProgress.js';
+import { tasteLine } from '../lib/tasteProfile.js';
 
 /**
  * RecipeCard
@@ -13,6 +14,7 @@ export default function RecipeCard({ t, recipe, title }) {
   const grind = parseGrindLabel(recipe.grind_clicks, t);
   // Worked out in PHP from the roast date, so it is exact whatever the notes say.
   const freshness = freshnessLine(recipe.roast_freshness, t);
+  const tuned = tasteLine(recipe.taste_profile, t);
 
   return (
     <section className="panel recipe">
@@ -20,6 +22,7 @@ export default function RecipeCard({ t, recipe, title }) {
       <h2 className="panel-title">{title || t.recipeTitle}</h2>
 
       {freshness && <p className="freshness-line">🫘 {freshness}</p>}
+      {tuned && <p className="freshness-line">🎯 {tuned}</p>}
 
       {/* Headline numbers */}
       <div className="stats">

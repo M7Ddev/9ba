@@ -29,6 +29,7 @@ import {
 } from './clientId.js';
 import { readOfflineLog, saveOfflineLog } from './offlineLog.js';
 import { getAccessCode } from './accessCode.js';
+import { isLearningOn } from './tasteProfile.js';
 
 /**
  * Headers every API call carries.
@@ -237,6 +238,8 @@ export async function generateRecipe({ language, setup, progressId }) {
     ...(setup.iceGrams ? { ice_grams: Number(setup.iceGrams) } : {}),
     ...(setup.roastedOn ? { roasted_on: setup.roastedOn } : {}),
     ...(progressId ? { progress_id: progressId } : {}),
+    // Sent only when off: absent means on, which keeps older clients learning.
+    ...(isLearningOn() ? {} : { use_taste_profile: false }),
     client_id: getClientId(),
   });
 }
@@ -319,6 +322,8 @@ export async function adjustRecipe({ language, setup, recipe, feedback, progress
     ...(setup.iceGrams ? { ice_grams: Number(setup.iceGrams) } : {}),
     ...(setup.roastedOn ? { roasted_on: setup.roastedOn } : {}),
     ...(progressId ? { progress_id: progressId } : {}),
+    // Sent only when off: absent means on, which keeps older clients learning.
+    ...(isLearningOn() ? {} : { use_taste_profile: false }),
     client_id: getClientId(),
     feedback,
     recipe,
@@ -504,6 +509,14 @@ export const deleteBrew = (id) => send('DELETE', `/api/brews/${id}`);
 
 /** Stop sharing a brew: its link stops working, and never works again. */
 export const unshareBrew = (id) => send('DELETE', `/api/brews/${id}/share`);
+
+/**
+ * What this browser's ratings have taught the app; null if it cannot load.
+ *
+ * @returns {Promise<{rated: number, needed: number, overall: object, by_roast: object[]}|null>}
+ */
+export const fetchTasteProfile = () =>
+  getJson(`/api/taste-profile?client_id=${encodeURIComponent(getClientId())}`, 'profile').catch(() => null);
 
 /** The bags on this browser's shelf, newest first; [] if they cannot load. */
 export const fetchBeans = () =>

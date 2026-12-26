@@ -444,6 +444,8 @@ class SecurityGoldenDatasetTest extends TestCase
             'api/shared/{token}',
             // Copy a shared recipe into your own log; writes only your rows.
             'api/shared/{token}/save',
+            // What your own ratings taught the app; reads only your rows.
+            'api/taste-profile',
         ];
 
         $this->assertSame($expected, $actual);

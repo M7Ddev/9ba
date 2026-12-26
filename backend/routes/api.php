@@ -6,6 +6,7 @@ use App\Http\Controllers\BrewController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\RecipeController;
 use App\Http\Controllers\RecoveryController;
+use App\Http\Controllers\TasteProfileController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -36,6 +37,8 @@ Route::middleware(['throttle:30,1', 'access.code'])->group(function () {
 
     // Brew log.
     Route::get('/brews', [RecipeController::class, 'index']);
+    // What the ratings have taught the app about this palate; reads only.
+    Route::get('/taste-profile', TasteProfileController::class);
     Route::get('/brews/{brew}', [BrewController::class, 'show'])->whereNumber('brew');
     Route::patch('/brews/{brew}', [BrewController::class, 'update'])->whereNumber('brew');
     Route::delete('/brews/{brew}', [BrewController::class, 'destroy'])->whereNumber('brew');

@@ -163,13 +163,62 @@ class GrinderCalibrator
      */
     public static function adjustmentForProfile(array $profile): string
     {
+        $offset = self::offsetOf($profile);
+
+        return $offset > 0 ? 'coarser' : ($offset < 0 ? 'finer' : 'none');
+    }
+
+    /**
+     * The profile's grind shift in steps: positive coarser, negative finer.
+     *
+     * The processing method states it in words; the age of the beans and the
+     * user's palate then add whole steps to it (shiftGrind), and the total is
+     * kept in `grind_offset` so the shifts add up rather than overwrite.
+     *
+     * @param  array<string, mixed>  $profile
+     */
+    public static function offsetOf(array $profile): int
+    {
+        if (isset($profile['grind_offset'])) {
+            return (int) $profile['grind_offset'];
+        }
+
         $wanted = (string) ($profile['grind_adjustment'] ?? '');
 
         return match (true) {
-            str_contains($wanted, 'coarser') => 'coarser',
-            str_contains($wanted, 'finer') => 'finer',
-            default => 'none',
+            str_contains($wanted, 'two steps coarser') => 2,
+            str_contains($wanted, 'coarser') => 1,
+            str_contains($wanted, 'finer') => -1,
+            default => 0,
         };
+    }
+
+    /**
+     * A profile with its grind moved by $steps (negative = finer), with the
+     * total restated in words for the model.
+     *
+     * @param  array<string, mixed>  $profile
+     * @return array<string, mixed>
+     */
+    public static function shiftGrind(array $profile, int $steps, string $reason): array
+    {
+        if ($steps === 0) {
+            return $profile;
+        }
+
+        $offset = self::offsetOf($profile) + $steps;
+        $profile['grind_offset'] = $offset;
+
+        $total = match (true) {
+            $offset >= 2 => 'two steps coarser',
+            $offset === 1 => 'one step coarser',
+            $offset === 0 => 'standard (no shift)',
+            $offset === -1 => 'one step finer',
+            default => 'two steps finer',
+        };
+        $profile['grind_adjustment'] = trim(($profile['grind_adjustment'] ?? '').'; '.$reason.': now '.$total, '; ');
+
+        return $profile;
     }
 
     /**

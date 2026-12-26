@@ -8,6 +8,7 @@ use App\Services\Coffee\BrewHistory;
 use App\Services\Coffee\BrewRatioCalculator;
 use App\Services\Coffee\GrinderCalibrator;
 use App\Services\Coffee\RoastFreshness;
+use App\Services\Coffee\TasteProfile;
 use Closure;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
@@ -50,6 +51,7 @@ class GeminiAgent
         private readonly GrinderCalibrator $grinder,
         private readonly BrewHistory $history,
         private readonly RoastFreshness $freshness,
+        private readonly TasteProfile $taste,
     ) {}
 
     /** Told about each step as it happens, so the user can watch. */
@@ -154,15 +156,85 @@ class GeminiAgent
             'calculate_brew_ratio' => $this->calculator->calculate(
                 $this->enforceRatio($args, $profile, $setup),
             ),
-            'get_bean_profile' => isset($setup['roast_freshness'])
-                ? $this->freshness->apply($this->profiler->profile($args), $setup['roast_freshness'])
-                : $this->profiler->profile($args),
+            'get_bean_profile' => $this->personalise($this->profiler->profile($args), $setup),
             'get_grind_setting' => $this->grinder->calibrate(
                 $this->enforceGrindAdjustment($args, $profile),
             ),
-            'get_brew_history' => $this->history->summarise($args),
+            'get_brew_history' => $this->brewHistory($args, $setup),
             default => ['error' => "Unknown tool: {$name}"],
         };
+    }
+
+    /**
+     * The bean profile with this brew's own facts applied: the age of the
+     * beans, then the user's learned palate. Both shift the numbers the model
+     * is told to use, so the guards hold the recipe to them.
+     *
+     * @param  array<string, mixed>  $profile
+     * @param  array<string, mixed>  $setup
+     * @return array<string, mixed>
+     */
+    private function personalise(array $profile, array $setup): array
+    {
+        if (isset($setup['roast_freshness'])) {
+            $profile = $this->freshness->apply($profile, $setup['roast_freshness']);
+        }
+
+        $taste = $setup['taste_profile'] ?? null;
+        if ($taste === null || ! TasteProfile::changesAnything($taste)) {
+            return $profile;
+        }
+
+        if (isset($profile['recommended_temp_c'])) {
+            $profile['recommended_temp_c'] = max(90, min(96, $profile['recommended_temp_c'] + $taste['temp_adjust_c']));
+        }
+
+        $steps = ['finer' => -1, 'coarser' => 1][$taste['grind_shift']] ?? 0;
+        $profile = GrinderCalibrator::shiftGrind($profile, $steps, "one step {$taste['grind_shift']} for the user's palate");
+
+        if ($taste['ratio_shift'] != 0 && ($parts = $this->ratioParts((string) ($profile['recommended_ratio'] ?? ''))) !== null) {
+            $profile['recommended_ratio'] = '1:'.rtrim(rtrim(number_format($parts + $taste['ratio_shift'], 1, '.', ''), '0'), '.');
+        }
+
+        $profile['taste_profile'] = [
+            'learned_from_rated_cups' => $taste['rated'],
+            'temp_adjust_c' => $taste['temp_adjust_c'],
+            'grind_shift' => $taste['grind_shift'],
+            'ratio_shift' => $taste['ratio_shift'],
+            'guidance' => 'Learned from how this user rated past cups, and ALREADY applied to recommended_temp_c, '
+                .'grind_adjustment and recommended_ratio above. Do not correct for their history again. Mention '
+                .'in one short line of notes that the recipe is tuned to their taste.',
+        ];
+
+        return $profile;
+    }
+
+    /**
+     * The history tool, told when its tendencies are already corrected for,
+     * or that the user switched learning off.
+     *
+     * @param  array<string, mixed>  $args
+     * @param  array<string, mixed>  $setup
+     * @return array<string, mixed>
+     */
+    private function brewHistory(array $args, array $setup): array
+    {
+        if (($setup['use_taste_profile'] ?? true) === false) {
+            return [
+                'has_history' => false,
+                'guidance' => 'The user has switched off learning from past brews. Design a standard recipe '
+                    .'and do not mention their history.',
+            ];
+        }
+
+        $history = $this->history->summarise($args);
+
+        if (TasteProfile::changesAnything($setup['taste_profile'] ?? [])) {
+            $history['guidance'] = 'The tendencies above are ALREADY corrected for in the bean profile and its '
+                .'recommended ratio (see taste_profile there). Do not correct again.';
+        }
+
+        return $history;
     }
 
     /**
@@ -267,7 +339,11 @@ class GeminiAgent
 
         $proposed = $this->ratioParts((string) ($args['ratio'] ?? ''));
 
-        if ($proposed === null || abs($proposed - $target) > self::RATIO_TOLERANCE) {
+        // A learned strength shift is half a point, the same as the usual
+        // leeway: left at that, the model's habitual 1:16 would quietly undo it.
+        $tolerance = ($setup['taste_profile']['strength'] ?? 0) !== 0 ? 0.2 : self::RATIO_TOLERANCE;
+
+        if ($proposed === null || abs($proposed - $target) > $tolerance) {
             Log::debug('Corrected brew ratio proposed by the model', [
                 'proposed' => $args['ratio'] ?? null,
                 'target' => $target,
@@ -308,6 +384,16 @@ class GeminiAgent
         $setup['roast_freshness'] = $this->freshness->assess($setup['roasted_on'] ?? null, $setup['method']);
         if ($setup['roast_freshness'] === null) {
             unset($setup['roast_freshness']);
+        }
+
+        // Recorded with the recipe even when it changes nothing: the rating of
+        // this cup is then learned against what it was actually brewed with.
+        if (($setup['use_taste_profile'] ?? true) && filled($setup['client_id'] ?? null)) {
+            $setup['taste_profile'] = $this->taste->adjustments(
+                $this->taste->forRoast($this->taste->learn($setup['client_id']), $setup['roast']),
+                $setup['method'],
+                filled($setup['coffee_grams'] ?? null),
+            );
         }
 
         $prompt = implode("\n", [
@@ -751,6 +837,15 @@ class GeminiAgent
                     $ratioResult,
                     $grindResult,
                 );
+
+                // These two are ours. The model may echo them back from a
+                // recipe quoted to it (adjust), and must not be able to forge
+                // what the learning later reads.
+                unset($recipe['roast_freshness'], $recipe['taste_profile']);
+
+                if (isset($setup['taste_profile'])) {
+                    $recipe['taste_profile'] = $setup['taste_profile'];
+                }
 
                 // What the age of the beans changed, from PHP, so the card can
                 // show it exactly however the model worded its note.

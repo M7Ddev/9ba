@@ -1536,3 +1536,69 @@ label.btn {
     opacity: 0.6;
   }
 }
+
+/* Taste profile panel. */
+.taste-intro {
+  margin-top: 0;
+}
+
+.taste-count {
+  margin: 8px 0;
+  font-weight: 600;
+  color: var(--brown-dark);
+}
+
+.taste-meter {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.taste-meter span {
+  display: block;
+  height: 100%;
+  background: var(--brown);
+  transition: width 0.4s ease;
+}
+
+.taste-tendency {
+  margin: 6px 0;
+  color: var(--brown-dark);
+}
+
+.taste-applied {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--cream);
+  display: grid;
+  gap: 6px;
+}
+
+.taste-applied-head {
+  color: var(--brown-soft);
+  font-size: 0.9em;
+}
+
+.taste-muted {
+  opacity: 0.55;
+}
+
+.taste-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--brown-dark);
+}
+
+.taste-toggle input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--brown);
+}

@@ -12,6 +12,7 @@ import InstallPanel from './components/InstallPanel.jsx';
 import RecoveryPanel from './components/RecoveryPanel.jsx';
 import SharedRecipe from './components/SharedRecipe.jsx';
 import BrewScene from './components/BrewScene.jsx';
+import TasteProfilePanel from './components/TasteProfilePanel.jsx';
 import { newProgressId } from './lib/brewProgress.js';
 import { readOfflineLog } from './lib/offlineLog.js';
 import { formFromSavedSetup } from './lib/savedSetup.js';
@@ -421,7 +422,13 @@ export default function App() {
 
     try {
       const { recipe: result } = await translateRecipe({ language: lang, recipe });
-      setRecipe(result);
+      // Worked out in PHP, not text: kept from the original, which the
+      // translate request does not carry.
+      setRecipe({
+        ...result,
+        ...(recipe.roast_freshness ? { roast_freshness: recipe.roast_freshness } : {}),
+        ...(recipe.taste_profile ? { taste_profile: recipe.taste_profile } : {}),
+      });
       setRecipeLang(lang);
     } catch (error) {
       handleErrorCode(error.message);
@@ -576,6 +583,12 @@ export default function App() {
               onOpen={handleOpenBrew}
               onUpdate={handleUpdateBrew}
               onDelete={handleDeleteBrew}
+            />
+
+            {/* Reloads whenever a rating changes or the log is switched. */}
+            <TasteProfilePanel
+              t={t}
+              refreshKey={`${logVersion}:${brews.map((brew) => brew.feedback ?? '').join(',')}`}
             />
 
             <RecoveryPanel t={t} connected={health?.ok === true} onRestored={handleRestored} />
