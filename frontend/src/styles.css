@@ -1602,3 +1602,20 @@ label.btn {
   height: 20px;
   accent-color: var(--brown);
 }
+
+.taste-counts {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.taste-counts li {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.9em;
+  color: var(--brown-dark);
+}

@@ -30,6 +30,13 @@ export default function TasteProfilePanel({ t, refreshKey }) {
   }
 
   const learned = profile.rated >= profile.needed;
+  const feedbackLabel = {
+    perfect: t.perfect,
+    sour: t.tooSour,
+    bitter: t.tooBitter,
+    weak: t.tooWeak,
+    strong: t.tooStrong,
+  };
   const tendencies = describeTendencies(profile.overall, t);
   const overall = describeAdjustments(profile.overall, t);
   // Roasts whose own profile differs from the overall one.
@@ -43,6 +50,17 @@ export default function TasteProfilePanel({ t, refreshKey }) {
       <p className="hint taste-intro">{t.palate.intro}</p>
 
       <p className="taste-count">{t.palate.rated(profile.rated)}</p>
+      {profile.rated > 0 && (
+        <ul className="taste-counts">
+          {['perfect', 'sour', 'bitter', 'weak', 'strong']
+            .filter((kind) => profile.counts?.[kind])
+            .map((kind) => (
+              <li key={kind}>
+                {feedbackLabel[kind]} <bdi>{profile.counts[kind]}</bdi>
+              </li>
+            ))}
+        </ul>
+      )}
 
       {!learned && (
         <>
@@ -55,7 +73,12 @@ export default function TasteProfilePanel({ t, refreshKey }) {
 
       {learned && (
         <div className={learning ? undefined : 'taste-muted'}>
-          {tendencies.length === 0 && roasts.length === 0 && <p>{t.palate.noPattern}</p>}
+          {tendencies.length === 0 && roasts.length === 0 && (
+            <>
+              <p>{t.palate.noPattern}</p>
+              <p className="hint">{t.palate.why}</p>
+            </>
+          )}
           {tendencies.map((line) => (
             <p key={line} className="taste-tendency">
               {line}

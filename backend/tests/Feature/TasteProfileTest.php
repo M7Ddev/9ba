@@ -329,6 +329,8 @@ class TasteProfileTest extends TestCase
         $this->getJson('/api/taste-profile?client_id='.self::CLIENT)
             ->assertOk()
             ->assertJsonPath('profile.rated', 5)
+            ->assertJsonPath('profile.counts.sour', 3)
+            ->assertJsonPath('profile.counts.weak', 2)
             ->assertJsonPath('profile.needed', 3)
             ->assertJsonPath('profile.overall.extraction', 1)
             ->assertJsonPath('profile.overall.strength', 1)

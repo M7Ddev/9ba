@@ -29,6 +29,7 @@ class TasteProfileController extends Controller
         return response()->json(['profile' => [
             'rated' => $learned['rated'],
             'needed' => $learned['needed'],
+            'counts' => (object) $learned['counts'],
             'overall' => $preview($taste->overall($learned)),
             'by_roast' => array_map(
                 fn (array $roast, string $name) => $preview($roast + ['scope' => $name]),

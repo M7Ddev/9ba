@@ -86,7 +86,12 @@ class TasteProfile
             }
         }
 
-        return $overall + ['needed' => self::MIN_RATED, 'by_roast' => $byRoast];
+        return $overall + [
+            'needed' => self::MIN_RATED,
+            // The ratings it learned from, so the panel can show its working.
+            'counts' => $brews->countBy('feedback')->all(),
+            'by_roast' => $byRoast,
+        ];
     }
 
     /**
