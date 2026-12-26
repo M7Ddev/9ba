@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { isMuted, keepScreenOn, playCue, rememberMuted, unlockSound } from '../lib/brewCues.js';
 import { buildTimeline, stripTime } from '../lib/brewSteps.js';
+import { stageAt } from '../lib/brewStage.js';
+import BrewBar from './BrewBar.jsx';
 
 /**
  * How long to keep going after the last step of a recipe that does not say when
@@ -116,6 +118,12 @@ export default function BrewTimer({ t, recipe }) {
     rememberMuted(!muted);
   }
 
+  // What the brew bar shows right now. Recomputed on every tick, from the
+  // same clock as the timer, so pausing freezes it where it is.
+  const stage = stageAt(phases, elapsedMs / 1000, phaseIndex);
+  const iced = recipe.ice_grams > 0;
+  const lifted = done || stage.swirling;
+
   /** "Pour to 120 ml". */
   function pourText(pour) {
     return (
@@ -149,6 +157,29 @@ export default function BrewTimer({ t, recipe }) {
             {t.reset}
           </button>
         </div>
+      </div>
+
+      {/* The same moment, drawn: ice in, the kettle pouring, the cone
+          draining, the server filling. Decoration; the text below says it. */}
+      <div className="timer-scene">
+        <BrewBar
+          grinder={null}
+          dripper={!lifted}
+          grounds
+          pouring={running && stage.pouring}
+          steam={begun && !done}
+          water={done ? 0 : stage.inCone / 100}
+          coffee={done ? 0.85 : stage.total ? (stage.brewed / stage.total) * 0.85 : 0}
+          coffeeMs={400}
+          ice={iced && begun ? 3 : 0}
+          dripping={begun && !done && stage.dripping}
+          swirling={!done && stage.swirling}
+          cupSteam={done && !iced}
+          scale={`${Math.round(stage.poured)} ${t.grams}`}
+          scaleOn={begun}
+          temp={recipe.water_temp_c ? `${recipe.water_temp_c}°` : undefined}
+          paused={begun && !running && !done}
+        />
       </div>
 
       {/* The instruction in force right now, readable from arm's length. */}

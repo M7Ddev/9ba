@@ -1360,28 +1360,63 @@ label.btn {
 
 .scene-water {
   fill: var(--scene-water);
-  transition: transform 1.2s 0.6s ease-out;
+  transition: transform 0.6s linear;
 }
 
+/* The level is set inline; how fast it moves comes with it (coffeeMs). */
 .scene-coffee {
   fill: var(--brown);
   opacity: 0.85;
-  /* Slow on purpose: writing the recipe takes a few seconds, and the server
-     should still be filling when it arrives rather than sit full and idle. */
-  transition: transform 9s 1s cubic-bezier(0.2, 0.6, 0.3, 1);
+  transition-property: transform;
+  transition-timing-function: cubic-bezier(0.2, 0.6, 0.3, 1);
 }
 
-.scene-grounds-bed.full,
-.scene-water.full {
+.scene-grounds-bed.full {
   transform: scaleY(1);
 }
 
-.scene-coffee.filling {
-  transform: scaleY(0.8);
+/* Swirling the server once the dripper is off. */
+.scene-server {
+  transform-box: view-box;
+  transform-origin: 160px 170px;
+}
+
+.scene-server.swirling {
+  animation: scene-swirl 1.2s ease-in-out infinite;
+}
+
+@keyframes scene-swirl {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-6deg);
+  }
+  75% {
+    transform: rotate(6deg);
+  }
+}
+
+/* Paused timer: the scene holds still where it is. */
+.scene.paused *,
+.scene.paused .scene-coffee,
+.scene.paused .scene-water {
+  animation-play-state: paused !important;
+}
+
+.timer-scene {
+  margin: 0 0 12px;
+}
+
+.timer-scene .scene {
+  max-width: 300px;
+  margin: 0 auto;
 }
 
 .scene-ice {
-  fill: color-mix(in srgb, var(--cream) 80%, transparent);
+  /* Ice is pale in both themes: the dark theme's cream is near-black. */
+  fill: rgba(255, 255, 255, 0.72);
   stroke: var(--brown-soft);
   stroke-width: 1.2;
   animation: scene-ice 0.6s cubic-bezier(0.3, 0, 0.5, 1.4) both;
@@ -1491,7 +1526,8 @@ label.btn {
 @media (prefers-reduced-motion: reduce) {
   .brew-scene *,
   .brew-scene *::before,
-  .brew-scene *::after {
+  .brew-scene *::after,
+  .scene * {
     animation: none !important;
     transition: none !important;
   }
