@@ -39,7 +39,7 @@ export default function TasteProfilePanel({ t, refreshKey }) {
 
   return (
     <section className="panel taste-panel">
-      <h2 className="panel-title">🎯 {t.palate.title}</h2>
+      <h2 className="panel-title">{t.palate.title}</h2>
       <p className="hint taste-intro">{t.palate.intro}</p>
 
       <p className="taste-count">{t.palate.rated(profile.rated)}</p>
