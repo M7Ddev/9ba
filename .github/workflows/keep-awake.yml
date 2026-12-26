@@ -1,0 +1,36 @@
+# Keeps the free Render instance from sleeping, as a backup to the
+# cron-job.org ping.
+#
+# cron-job.org's pings keep an awake instance awake, but once it is asleep
+# they get an instant 503 that does not wake it, so after a refused ping
+# the site sleeps until someone visits. A request that waits, and retries
+# the 503s Render sends while it boots, does wake it. Booting takes up
+# to about a minute.
+#
+# GitHub may start scheduled runs late or skip them when busy, so this is
+# a backup, not a replacement. In a public repository GitHub also pauses
+# schedules after 60 days without commits; re-enable it on the Actions tab.
+name: Keep awake
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keep-awake
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Open the site, waiting for it to wake if needed
+        run: |
+          curl --silent --show-error --fail --output /dev/null \
+            --max-time 90 --retry 6 --retry-delay 15 --retry-all-errors \
+            --write-out 'HTTP %{http_code} in %{time_total}s\n' \
+            https://nineba.onrender.com/up
