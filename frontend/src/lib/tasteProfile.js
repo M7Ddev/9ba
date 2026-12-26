@@ -63,6 +63,29 @@ export function describeTendencies(profile, t) {
   return lines;
 }
 
+/** How far an axis must lean, short of a step, to be worth mentioning. */
+const LEAN = 0.25;
+
+/**
+ * Leanings that are not a pattern yet, as sentences: "slightly sour; if it
+ * repeats, recipes adjust". Only for axes with no tendency of their own.
+ *
+ * @param {{extraction: number, strength: number}} profile
+ * @param {{extraction?: number, strength?: number}|undefined} lean
+ * @param {object} t
+ * @returns {string[]}
+ */
+export function describeLeanings(profile, lean, t) {
+  if (!lean) return [];
+
+  const lines = [];
+  if (profile.extraction === 0 && lean.extraction >= LEAN) lines.push(t.palate.leansSour);
+  if (profile.extraction === 0 && lean.extraction <= -LEAN) lines.push(t.palate.leansBitter);
+  if (profile.strength === 0 && lean.strength >= LEAN) lines.push(t.palate.leansWeak);
+  if (profile.strength === 0 && lean.strength <= -LEAN) lines.push(t.palate.leansStrong);
+  return lines;
+}
+
 /**
  * The recipe card's line, e.g. "Tuned to your taste (6 ratings): 1° hotter ·
  * stronger ratio". Null when the profile changed nothing.

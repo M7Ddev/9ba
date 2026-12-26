@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
 
 import { fetchTasteProfile } from '../lib/api.js';
-import { describeAdjustments, describeTendencies, isLearningOn, setLearningOn } from '../lib/tasteProfile.js';
+import {
+  describeAdjustments,
+  describeLeanings,
+  describeTendencies,
+  isLearningOn,
+  setLearningOn,
+} from '../lib/tasteProfile.js';
 
 /**
  * TasteProfilePanel
@@ -38,6 +44,7 @@ export default function TasteProfilePanel({ t, refreshKey }) {
     strong: t.tooStrong,
   };
   const tendencies = describeTendencies(profile.overall, t);
+  const leanings = describeLeanings(profile.overall, profile.lean, t);
   const overall = describeAdjustments(profile.overall, t);
   // Roasts whose own profile differs from the overall one.
   const roasts = profile.by_roast.filter(
@@ -73,12 +80,14 @@ export default function TasteProfilePanel({ t, refreshKey }) {
 
       {learned && (
         <div className={learning ? undefined : 'taste-muted'}>
-          {tendencies.length === 0 && roasts.length === 0 && (
-            <>
-              <p>{t.palate.noPattern}</p>
-              <p className="hint">{t.palate.why}</p>
-            </>
-          )}
+          {/* "Landing well" only when nothing leans either way. */}
+          {tendencies.length === 0 && roasts.length === 0 && leanings.length === 0 && <p>{t.palate.noPattern}</p>}
+          {leanings.map((line) => (
+            <p key={line} className="taste-tendency">
+              {line}
+            </p>
+          ))}
+          {tendencies.length === 0 && roasts.length === 0 && <p className="hint">{t.palate.why}</p>}
           {tendencies.map((line) => (
             <p key={line} className="taste-tendency">
               {line}

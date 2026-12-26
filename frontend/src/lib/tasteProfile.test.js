@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { describeAdjustments, describeTendencies, isLearningOn, tasteLine } from './tasteProfile.js';
+import { describeAdjustments, describeLeanings, describeTendencies, isLearningOn, tasteLine } from './tasteProfile.js';
 import { translations } from '../i18n/translations.js';
 
 const en = translations.en;
@@ -27,6 +27,17 @@ test('tendencies read as sentences, and none when there is no pattern', () => {
     'Your cups tend to come out sour.',
     'Your cups tend to come out too strong.',
   ]);
+});
+
+test('a leaning short of a pattern is mentioned, not applied', () => {
+  const flat = { extraction: 0, strength: 0 };
+  assert.deepEqual(describeLeanings(flat, undefined, en), []);
+  assert.deepEqual(describeLeanings(flat, { extraction: 0.1, strength: -0.1 }, en), []);
+  assert.deepEqual(describeLeanings(flat, { extraction: 0.38, strength: 0 }, en), [
+    'Your cups lean slightly sour. If it keeps happening, recipes will adjust on their own.',
+  ]);
+  // Already a tendency: said once, as a tendency, not again as a leaning.
+  assert.deepEqual(describeLeanings({ extraction: 1, strength: 0 }, { extraction: 0.9, strength: 0 }, en), []);
 });
 
 test('the card line names what changed and where it came from', () => {

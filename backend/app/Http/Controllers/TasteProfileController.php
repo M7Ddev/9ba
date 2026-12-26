@@ -30,6 +30,11 @@ class TasteProfileController extends Controller
             'rated' => $learned['rated'],
             'needed' => $learned['needed'],
             'counts' => (object) $learned['counts'],
+            // Below a full step, but on its way: the panel says it is watching.
+            'lean' => [
+                'extraction' => $learned['extraction_lean'],
+                'strength' => $learned['strength_lean'],
+            ],
             'overall' => $preview($taste->overall($learned)),
             'by_roast' => array_map(
                 fn (array $roast, string $name) => $preview($roast + ['scope' => $name]),

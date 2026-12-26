@@ -161,6 +161,21 @@ class TasteProfileTest extends TestCase
         $this->assertSame(1, $light['strength']);
     }
 
+    public function test_a_lean_below_a_full_step_is_reported_but_not_applied(): void
+    {
+        // The user's real mix: 3 perfect, 2 sour, 1 weak, 1 strong.
+        $this->rate([['sour'], ['perfect'], ['weak'], ['sour'], ['strong'], ['perfect'], ['perfect']]);
+
+        $learned = $this->learn();
+        $this->assertSame(0, $learned['extraction']);
+        $this->assertSame(0, $learned['strength']);
+        $this->assertGreaterThan(0.25, $learned['extraction_lean']);
+        $this->assertLessThan(0.5, $learned['extraction_lean']);
+
+        $this->getJson('/api/taste-profile?client_id='.self::CLIENT)
+            ->assertJsonPath('profile.lean.extraction', $learned['extraction_lean']);
+    }
+
     public function test_adjusted_recipes_are_left_out_of_the_learning(): void
     {
         $this->rate([['sour'], ['sour'], ['sour']]);

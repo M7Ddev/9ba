@@ -199,10 +199,15 @@ class TasteProfile
             return (int) max(-2, min(2, round($sum / $weight)));
         };
 
+        // Where each axis leans before rounding, for "close to a pattern".
+        $lean = fn (array $axis) => $axis[1] > 0 ? round($axis[0] / $axis[1], 2) : 0.0;
+
         return [
             'rated' => $brews->count(),
             'extraction' => $level($axes['extraction']),
             'strength' => $level($axes['strength']),
+            'extraction_lean' => $lean($axes['extraction']),
+            'strength_lean' => $lean($axes['strength']),
             'extraction_samples' => $axes['extraction'][2],
             'strength_samples' => $axes['strength'][2],
         ];
