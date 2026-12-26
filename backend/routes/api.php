@@ -76,6 +76,13 @@ Route::middleware(['throttle:10,1,scan', 'access.code'])->group(function () {
 });
 
 // Tight, because this is where a code could be guessed at.
+// Polled about once a second while a recipe is being made, so it has its own,
+// larger allowance: watching must not use up the requests that make recipes.
+Route::middleware(['throttle:120,1,progress', 'access.code'])->group(function () {
+    Route::get('/progress/{id}', [RecipeController::class, 'progress'])
+        ->where('id', '[A-Za-z0-9-]{16,64}');
+});
+
 Route::middleware(['throttle:10,1,recovery', 'access.code'])->group(function () {
     Route::post('/recovery/restore', [RecoveryController::class, 'restore']);
 });

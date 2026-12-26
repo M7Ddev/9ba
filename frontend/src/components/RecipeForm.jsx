@@ -10,6 +10,13 @@ import {
 import BagScanner from './BagScanner.jsx';
 import BeanShelf from './BeanShelf.jsx';
 
+/** Today as YYYY-MM-DD where the user is, not in UTC. */
+function localToday() {
+  const date = new Date();
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+  return date.toISOString().slice(0, 10);
+}
+
 /**
  * RecipeForm
  * The four inputs that describe the user's setup. Values are the canonical
@@ -182,6 +189,21 @@ export default function RecipeForm({
           </select>
         </label>
       </div>
+
+      {/* Optional. The backend works out the age and adjusts bloom,
+          temperature and grind; the bean shelf fills it for a saved bag. */}
+      <label className="field field-wide">
+        <span className="field-label">{t.roastDate}</span>
+        <input
+          type="date"
+          className="input"
+          value={setup.roastedOn}
+          onChange={update('roastedOn')}
+          min="2015-01-02"
+          max={localToday()}
+        />
+        <span className="hint">{t.roastDateHint}</span>
+      </label>
 
       <label className="field field-wide">
         <span className="field-label">{t.flavorNotes}</span>

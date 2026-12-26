@@ -42,7 +42,7 @@ export default function BeanShelf({ t, lang, setup, onChange, scannedName }) {
   useEffect(() => {
     if (scannedName === null) return;
     setPickedId(null);
-    setEditor({ id: null, label: scannedName.value.slice(0, LABEL_MAX), roastedOn: '' });
+    setEditor({ id: null, label: scannedName.value.slice(0, LABEL_MAX), roastedOn: setup.roastedOn ?? '' });
   }, [scannedName]);
 
   // A bag counts as picked only while the form still describes it.
@@ -67,6 +67,7 @@ export default function BeanShelf({ t, lang, setup, onChange, scannedName }) {
       process: bean.process,
       roast: bean.roast,
       flavorNotes: bean.flavor_notes,
+      roastedOn: bean.roasted_on ?? '',
     });
   }
 
@@ -121,6 +122,8 @@ export default function BeanShelf({ t, lang, setup, onChange, scannedName }) {
         const bean = await updateBean(editor.id, details);
         setBeans((current) => current.map((other) => (other.id === bean.id ? bean : other)));
         setEditor(null);
+        // A corrected roast date counts for the next recipe too.
+        if (bean.id === pickedId) onChange({ ...setup, roastedOn: bean.roasted_on ?? '' });
       }
     });
   }
@@ -164,7 +167,7 @@ export default function BeanShelf({ t, lang, setup, onChange, scannedName }) {
           <button
             type="button"
             className="chip chip-add"
-            onClick={() => openEditor({ id: null, label: '', roastedOn: '' })}
+            onClick={() => openEditor({ id: null, label: '', roastedOn: setup.roastedOn ?? '' })}
           >
             + {t.shelfAdd}
           </button>

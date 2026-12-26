@@ -11,6 +11,8 @@ import SharePanel from './components/SharePanel.jsx';
 import InstallPanel from './components/InstallPanel.jsx';
 import RecoveryPanel from './components/RecoveryPanel.jsx';
 import SharedRecipe from './components/SharedRecipe.jsx';
+import BrewScene from './components/BrewScene.jsx';
+import { newProgressId } from './lib/brewProgress.js';
 import { readOfflineLog } from './lib/offlineLog.js';
 import { formFromSavedSetup } from './lib/savedSetup.js';
 import { initialTheme, applyTheme } from './lib/theme.js';
@@ -27,6 +29,7 @@ import {
   updateBrew,
   deleteBrew,
   checkHealth,
+  watchProgress,
 } from './lib/api.js';
 
 /**
@@ -65,6 +68,8 @@ export default function App() {
     // Optional overrides — empty means "assistant decides".
     coffeeGrams: '',
     iceGrams: '',
+    // Optional, YYYY-MM-DD: adjusts the recipe for the age of the beans.
+    roastedOn: '',
   });
 
   const [recipe, setRecipe] = useState(null);
@@ -77,6 +82,8 @@ export default function App() {
   const [translating, setTranslating] = useState(false); // language-switch rewrite
   const [satisfied, setSatisfied] = useState(false); // user pressed "perfect"
   const [errorCode, setErrorCode] = useState(null);
+  // The agent's steps for the recipe being made, for the brew scene.
+  const [progress, setProgress] = useState({ steps: [], data: {} });
 
   // null = still checking; otherwise the backend's /api/health answer.
   const [health, setHealth] = useState(null);
@@ -205,6 +212,23 @@ export default function App() {
     setErrorCode(code);
   }
 
+  /**
+   * Run one recipe request while following its steps for the brew scene.
+   *
+   * @param {(progressId: string) => Promise<object>} request
+   */
+  async function withProgress(request) {
+    const progressId = newProgressId();
+    setProgress({ steps: [], data: {} });
+    const stop = watchProgress(progressId, setProgress);
+
+    try {
+      return await request(progressId);
+    } finally {
+      stop();
+    }
+  }
+
   /** Refresh the brew log after anything that changes it. */
   function refreshLog() {
     fetchBrews().then(setBrews);
@@ -257,10 +281,13 @@ export default function App() {
     setSatisfied(false);
 
     try {
-      const { recipe: result, brewId: id } = await generateRecipe({
-        language: lang,
-        setup: { ...setup, amountMl: setup.amountMl === '' ? null : Number(setup.amountMl) },
-      });
+      const { recipe: result, brewId: id } = await withProgress((progressId) =>
+        generateRecipe({
+          language: lang,
+          setup: { ...setup, amountMl: setup.amountMl === '' ? null : Number(setup.amountMl) },
+          progressId,
+        }),
+      );
       showNewRecipe(result, id);
     } catch (error) {
       // api.js throws the backend's short code ('INVALID_KEY', 'RATE_LIMIT', …).
@@ -287,12 +314,15 @@ export default function App() {
     setSatisfied(false);
 
     try {
-      const { recipe: result, brewId: id } = await adjustRecipe({
-        language: lang,
-        setup: { ...setup, amountMl: setup.amountMl === '' ? null : Number(setup.amountMl) },
-        recipe,
-        feedback: kind,
-      });
+      const { recipe: result, brewId: id } = await withProgress((progressId) =>
+        adjustRecipe({
+          language: lang,
+          setup: { ...setup, amountMl: setup.amountMl === '' ? null : Number(setup.amountMl) },
+          recipe,
+          feedback: kind,
+          progressId,
+        }),
+      );
       showNewRecipe(result, id);
     } catch (error) {
       handleErrorCode(error.message);
@@ -471,6 +501,8 @@ export default function App() {
           canSubmit={backendReady}
         />
 
+        {loading && <BrewScene t={t} steps={progress.steps} data={progress.data} iced={setup.serve === 'Iced'} />}
+
         {errorMessage && <p className="error">{errorMessage}</p>}
 
         {/* The recipe text is model output in the previous language; offer a
@@ -509,6 +541,9 @@ export default function App() {
             {/* Keyed by brew, so a new recipe starts its own clock. */}
             <BrewTimer key={`timer-${brewId}`} t={t} recipe={recipe} />
             <FeedbackBar t={t} onFeedback={handleFeedback} loading={adjusting} satisfied={satisfied} />
+            {adjusting && (
+              <BrewScene t={t} steps={progress.steps} data={progress.data} iced={setup.serve === 'Iced'} />
+            )}
 
             {/* Only a logged brew can be shared: the link points at its row. */}
             {brewId && (

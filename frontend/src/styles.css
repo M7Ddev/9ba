@@ -1163,3 +1163,340 @@ label.btn {
     font-size: 1.3rem;
   }
 }
+
+/*
+  Brew scene — shown while the agent makes a recipe (BrewScene.jsx).
+  Same palette as everything else: water is a pale tint of the soft brown,
+  coffee is the primary brown. Motion is decoration only; with reduced motion
+  the scene still changes per step, it just does not move between them.
+*/
+.brew-scene {
+  --scene-water: color-mix(in srgb, var(--brown-soft) 30%, transparent);
+}
+
+.scene {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+  margin: 4px auto 12px;
+  overflow: visible;
+}
+
+.scene-line {
+  stroke: var(--border);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.scene-body {
+  fill: var(--white);
+  stroke: var(--brown-dark);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.scene-window {
+  fill: var(--cream);
+  stroke: var(--border);
+  stroke-width: 1.5;
+}
+
+.scene-stroke {
+  fill: none;
+  stroke: var(--brown-dark);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.scene-thin {
+  stroke-width: 2;
+}
+
+.scene-knob {
+  fill: var(--brown);
+}
+
+.scene-glass {
+  fill: none;
+  stroke: var(--brown-dark);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.scene-label,
+.scene-readout {
+  font: 600 9px/1 system-ui, sans-serif;
+  fill: var(--brown-soft);
+}
+
+.scene-readout.on {
+  fill: var(--brown-dark);
+}
+
+/* Grinder: the crank turns while it grinds (a side view, so it flips). */
+.scene-handle {
+  transform-box: view-box;
+  transform-origin: 55px 60px;
+}
+
+.scene-handle.spinning {
+  animation: scene-crank 0.7s ease-in-out infinite;
+}
+
+@keyframes scene-crank {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(-1);
+  }
+}
+
+.scene-bean {
+  animation: scene-drop 0.55s cubic-bezier(0.4, 0, 0.7, 1) both;
+}
+
+.scene-bean ellipse {
+  fill: var(--brown);
+}
+
+.scene-bean line {
+  stroke: var(--cream);
+  stroke-width: 0.8;
+}
+
+@keyframes scene-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-42px);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.scene-grounds {
+  fill: var(--brown);
+  animation: scene-fade 0.6s ease both;
+}
+
+@keyframes scene-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Kettle: steams while it heats, tips forward to pour. */
+.scene-kettle {
+  transform-box: view-box;
+  transform-origin: 255px 92px;
+  transition: transform 0.7s ease;
+}
+
+.scene-kettle.pouring {
+  transform: rotate(-12deg);
+}
+
+.scene-steam path {
+  fill: none;
+  stroke: var(--brown-soft);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: 0;
+  animation: scene-steam 1.8s ease-in-out infinite;
+}
+
+@keyframes scene-steam {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  40% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+.scene-stream {
+  fill: none;
+  stroke: var(--brown-soft);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 5 3;
+  animation:
+    scene-fade 0.4s 0.5s ease both,
+    scene-flow 0.4s linear infinite;
+}
+
+@keyframes scene-flow {
+  to {
+    stroke-dashoffset: -8;
+  }
+}
+
+/* What fills: grounds in the cone, water over them, coffee in the server. */
+.scene-grounds-bed,
+.scene-water,
+.scene-coffee {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  transform: scaleY(0);
+}
+
+.scene-grounds-bed {
+  fill: var(--brown);
+  transition: transform 0.9s ease-out;
+}
+
+.scene-water {
+  fill: var(--scene-water);
+  transition: transform 1.2s 0.6s ease-out;
+}
+
+.scene-coffee {
+  fill: var(--brown);
+  opacity: 0.85;
+  /* Slow on purpose: writing the recipe takes a few seconds, and the server
+     should still be filling when it arrives rather than sit full and idle. */
+  transition: transform 9s 1s cubic-bezier(0.2, 0.6, 0.3, 1);
+}
+
+.scene-grounds-bed.full,
+.scene-water.full {
+  transform: scaleY(1);
+}
+
+.scene-coffee.filling {
+  transform: scaleY(0.8);
+}
+
+.scene-ice {
+  fill: color-mix(in srgb, var(--cream) 80%, transparent);
+  stroke: var(--brown-soft);
+  stroke-width: 1.2;
+  animation: scene-ice 0.6s cubic-bezier(0.3, 0, 0.5, 1.4) both;
+}
+
+@keyframes scene-ice {
+  from {
+    transform: translateY(-60px);
+  }
+}
+
+.scene-drips circle {
+  fill: var(--brown);
+  opacity: 0;
+  animation: scene-drip 0.9s ease-in infinite;
+}
+
+@keyframes scene-drip {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+}
+
+/* The checklist under the scene. */
+.progress-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.progress-step {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--brown-soft);
+  transition: color 0.3s ease;
+}
+
+.progress-step.done,
+.progress-step.active {
+  color: var(--brown-dark);
+}
+
+.progress-mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.progress-step.done .progress-mark {
+  border-color: var(--brown);
+  background: var(--brown);
+  color: var(--white);
+}
+
+.progress-step.active .progress-mark {
+  border-color: var(--border);
+  border-top-color: var(--brown);
+  animation: progress-spin 0.8s linear infinite;
+}
+
+@keyframes progress-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.progress-label {
+  font-weight: 600;
+}
+
+.progress-detail {
+  font-size: 0.9em;
+  color: var(--brown-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The freshness line on the recipe card, and the hint under the date field. */
+.freshness-line {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--cream);
+  color: var(--brown-dark);
+  font-size: 0.95em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brew-scene *,
+  .brew-scene *::before,
+  .brew-scene *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .scene-steam path {
+    opacity: 0.6;
+  }
+}

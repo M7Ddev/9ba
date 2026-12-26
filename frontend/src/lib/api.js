@@ -217,8 +217,9 @@ export async function verifyAccessCode(code) {
  * @param {object} params
  * @param {string} params.language  'ar' | 'en'
  * @param {object} params.setup     { method, roast, amountMl, taste }
+ * @param {string} [params.progressId]  See watchProgress.
  */
-export async function generateRecipe({ language, setup }) {
+export async function generateRecipe({ language, setup, progressId }) {
   return postJson('/api/recipes/generate', {
     language,
     method: setup.method,
@@ -234,8 +235,46 @@ export async function generateRecipe({ language, setup }) {
     // rather than as a zero.
     ...(setup.coffeeGrams ? { coffee_grams: Number(setup.coffeeGrams) } : {}),
     ...(setup.iceGrams ? { ice_grams: Number(setup.iceGrams) } : {}),
+    ...(setup.roastedOn ? { roasted_on: setup.roastedOn } : {}),
+    ...(progressId ? { progress_id: progressId } : {}),
     client_id: getClientId(),
   });
+}
+
+/**
+ * Follow the agent's steps for a recipe request sent with `progressId`.
+ * Polls until stopped; a failed poll is skipped, never thrown, because
+ * watching must not get in the way of the recipe itself.
+ *
+ * @param {string} progressId
+ * @param {(progress: {steps: string[], data: object}) => void} onUpdate
+ * @returns {() => void} Stops watching.
+ */
+export function watchProgress(progressId, onUpdate) {
+  let stopped = false;
+  let timer;
+
+  async function poll() {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/progress/${encodeURIComponent(progressId)}`, {
+        headers: headers(),
+      });
+      if (response.ok && !stopped) {
+        const payload = await response.json();
+        if (!stopped && Array.isArray(payload.steps)) onUpdate({ steps: payload.steps, data: payload.data ?? {} });
+      }
+    } catch {
+      // Offline for a moment, or an older server: try again next tick.
+    }
+    if (!stopped) timer = setTimeout(poll, 900);
+  }
+
+  timer = setTimeout(poll, 400);
+
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
 }
 
 /**
@@ -262,7 +301,7 @@ export async function translateRecipe({ language, recipe }) {
  * @param {object} params.recipe            The recipe the user actually brewed.
  * @param {'sour'|'bitter'|'weak'|'strong'} params.feedback
  */
-export async function adjustRecipe({ language, setup, recipe, feedback }) {
+export async function adjustRecipe({ language, setup, recipe, feedback, progressId }) {
   return postJson('/api/recipes/adjust', {
     language,
     method: setup.method,
@@ -278,6 +317,8 @@ export async function adjustRecipe({ language, setup, recipe, feedback }) {
     // rather than as a zero.
     ...(setup.coffeeGrams ? { coffee_grams: Number(setup.coffeeGrams) } : {}),
     ...(setup.iceGrams ? { ice_grams: Number(setup.iceGrams) } : {}),
+    ...(setup.roastedOn ? { roasted_on: setup.roastedOn } : {}),
+    ...(progressId ? { progress_id: progressId } : {}),
     client_id: getClientId(),
     feedback,
     recipe,

@@ -430,6 +430,9 @@ class SecurityGoldenDatasetTest extends TestCase
             // Name a brew and mint its share token; owner-only.
             'api/brews/{brew}/share',
             'api/health',
+            // Steps of a recipe request in flight, by a random id the browser
+            // chose; stage names and a few recipe numbers only.
+            'api/progress/{id}',
             'api/recipes/adjust',
             'api/recipes/generate',
             'api/recipes/translate',

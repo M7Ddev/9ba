@@ -47,5 +47,6 @@ export function formFromSavedSetup(saved, current) {
     amountMl: asField(saved.amount_ml),
     coffeeGrams: asField(saved.coffee_grams),
     iceGrams: asField(saved.ice_grams),
+    roastedOn: typeof saved.roasted_on === 'string' ? saved.roasted_on : '',
   };
 }

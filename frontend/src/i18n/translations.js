@@ -10,6 +10,10 @@
  * that is what we send to Gemini. Only `label` is translated.
  */
 
+/** "2 days ago", "yesterday", "قبل يومين" — Intl handles the plurals. */
+const daysAgo = (locale, days) =>
+  new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-days, 'day');
+
 export const LANGUAGES = {
   ar: { dir: 'rtl', label: 'English' }, // label = the language you switch TO
   en: { dir: 'ltr', label: 'العربية' },
@@ -190,6 +194,28 @@ export const translations = {
     beanName: 'اسم المحصول',
     beanNamePlaceholder: 'مثلاً: إثيوبيا قوجي',
     roastDate: 'تاريخ التحميص (اختياري)',
+    roastDateHint: 'من الكيس. يعدّل التشريب والحرارة والطحنة حسب عمر البن.',
+    roastedDaysAgo: (days) => `حُمّص ${daysAgo('ar-u-nu-latn', days)}`,
+    freshness: {
+      stages: {
+        very_fresh: 'طازج جداً',
+        peak: 'في أفضل فتراته',
+        aging: 'بدأ يفقد نضارته',
+        stale: 'قديم',
+        old: 'قديم جداً',
+      },
+      bloom: (seconds) => `تشريب ${seconds} ث`,
+      cooler: (degrees) => `أبرد بـ ${degrees}°`,
+      hotter: (degrees) => `أسخن بـ ${degrees}°`,
+      finer: 'طحنة أنعم',
+    },
+    progressTitle: 'نجهّز وصفتك',
+    progressSteps: {
+      beans: 'قراءة ملف البن',
+      grind: 'ضبط المطحنة',
+      weigh: 'وزن القهوة والماء',
+      pour: 'كتابة خطوات الصب',
+    },
     roasted: 'التحميص:',
     roastUnknown: 'تاريخ التحميص غير محدد',
     beanNameError: 'اكتب اسماً للمحصول.',
@@ -435,6 +461,28 @@ export const translations = {
     beanName: 'Name',
     beanNamePlaceholder: 'e.g. Ethiopia Guji',
     roastDate: 'Roast date (optional)',
+    roastDateHint: 'From the bag. Adjusts bloom, temperature and grind for how fresh the beans are.',
+    roastedDaysAgo: (days) => `Roasted ${daysAgo('en', days)}`,
+    freshness: {
+      stages: {
+        very_fresh: 'very fresh',
+        peak: 'at its best',
+        aging: 'past its peak',
+        stale: 'stale',
+        old: 'very old',
+      },
+      bloom: (seconds) => `${seconds} s bloom`,
+      cooler: (degrees) => `${degrees}° cooler`,
+      hotter: (degrees) => `${degrees}° hotter`,
+      finer: 'finer grind',
+    },
+    progressTitle: 'Making your recipe',
+    progressSteps: {
+      beans: 'Reading the bean profile',
+      grind: 'Setting your grinder',
+      weigh: 'Weighing coffee and water',
+      pour: 'Writing the pour steps',
+    },
     roasted: 'Roasted',
     roastUnknown: 'No roast date',
     beanNameError: 'Give the beans a name.',

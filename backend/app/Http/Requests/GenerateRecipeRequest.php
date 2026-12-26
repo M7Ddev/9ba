@@ -48,6 +48,14 @@ class GenerateRecipeRequest extends FormRequest
 
             'grinder' => ['nullable', 'string', Rule::in(array_keys(config('coffee.grinders')))],
 
+            // Optional, from the bag. Shifts bloom, temperature and grind for
+            // how fresh the beans are. Tomorrow is allowed: a time zone ahead.
+            // A random id the browser polls GET /api/progress/{id} with, to
+            // show each step as the agent takes it. Not part of the setup.
+            'progress_id' => ['nullable', 'string', 'regex:/^[A-Za-z0-9-]{16,64}$/'],
+
+            'roasted_on' => ['nullable', 'date_format:Y-m-d', 'after:2015-01-01', 'before_or_equal:tomorrow'],
+
             'serve' => ['nullable', 'string', Rule::in(config('coffee.serve_styles'))],
 
             // Optional overrides. Blank means "you decide", which is the default
@@ -80,6 +88,7 @@ class GenerateRecipeRequest extends FormRequest
             'coffee_grams' => $this->filled('coffee_grams') ? (float) $this->input('coffee_grams') : null,
             'ice_grams' => $this->filled('ice_grams') ? (float) $this->input('ice_grams') : null,
             'client_id' => $this->string('client_id')->toString(),
+            'roasted_on' => $this->filled('roasted_on') ? $this->string('roasted_on')->toString() : null,
             // Collapse whitespace so the prompt cannot be reshaped with newlines.
             'flavor_notes' => trim(preg_replace('/\s+/u', ' ', $this->string('flavor_notes')->toString()) ?? ''),
         ];

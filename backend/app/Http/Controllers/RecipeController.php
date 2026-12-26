@@ -11,6 +11,7 @@ use App\Services\Gemini\GeminiAgent;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Throwable;
@@ -36,6 +37,7 @@ class RecipeController extends Controller
         $setup = $request->setup();
 
         $language = $request->string('language')->toString();
+        $this->reportProgressTo($request->input('progress_id'));
 
         return $this->respond(
             fn () => $this->agent->generate($setup, $language),
@@ -49,6 +51,7 @@ class RecipeController extends Controller
     {
         $setup = $request->setup();
         $language = $request->string('language')->toString();
+        $this->reportProgressTo($request->input('progress_id'));
 
         return $this->respond(
             fn () => $this->agent->adjust(
@@ -60,6 +63,58 @@ class RecipeController extends Controller
             $setup,
             $language,
         );
+    }
+
+    /** Whether this request gave the agent a progress listener. */
+    private bool $reporting = false;
+
+    /** How long a progress record outlives its last step. */
+    private const PROGRESS_SECONDS = 120;
+
+    private static function progressKey(string $id): string
+    {
+        return "recipe-progress:{$id}";
+    }
+
+    /**
+     * Keep a record of the agent's steps under $id while this request runs, for
+     * GET /api/progress/{id}. The id is random and chosen by the browser, so it
+     * is as private as the request itself; the record holds only stage names
+     * and the few numbers the animation shows.
+     */
+    private function reportProgressTo(?string $id): void
+    {
+        if ($id === null || $id === '') {
+            return;
+        }
+
+        $steps = [];
+        $data = [];
+        $this->reporting = true;
+
+        $this->agent->onProgress(function (string $stage, array $found) use ($id, &$steps, &$data) {
+            $steps[] = $stage;
+            $data = array_merge($data, $found);
+
+            Cache::put(self::progressKey($id), ['steps' => $steps, 'data' => $data], self::PROGRESS_SECONDS);
+        });
+    }
+
+    /**
+     * GET /api/progress/{id}
+     *
+     * The steps the agent has taken so far for a recipe request in flight.
+     * Unknown ids answer with no steps rather than a 404: the first poll often
+     * arrives before the request has reported anything.
+     */
+    public function progress(string $id): JsonResponse
+    {
+        $record = Cache::get(self::progressKey($id));
+
+        return response()->json([
+            'steps' => $record['steps'] ?? [],
+            'data' => (object) ($record['data'] ?? []),
+        ]);
     }
 
     /**
@@ -231,6 +286,13 @@ class RecipeController extends Controller
                 'error' => 'UNKNOWN',
                 'message' => 'An unexpected error occurred.',
             ], 500);
+        } finally {
+            // The agent may outlive this request (a long-running worker, or a
+            // test), and the next request must not report into this one's record.
+            if ($this->reporting) {
+                $this->agent->onProgress(null);
+                $this->reporting = false;
+            }
         }
     }
 }
