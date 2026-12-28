@@ -195,7 +195,7 @@ export const translations = {
     beanNamePlaceholder: 'مثلاً: إثيوبيا قوجي',
     roaster: 'المحمصة (اختياري)',
     roastDate: 'تاريخ التحميص (اختياري)',
-    roastDateHint: 'من الكيس. يعدّل التشريب والحرارة والطحنة حسب عمر البن.',
+    roastDateHint: 'تجده مطبوعاً على الكيس. نعدّل التشريب والحرارة والطحنة حسب عمر البن.',
     roastedDaysAgo: (days) => `حُمّص ${daysAgo('ar-u-nu-latn', days)}`,
     freshness: {
       stages: {

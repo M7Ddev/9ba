@@ -579,12 +579,22 @@ label.btn {
   border-radius: var(--radius);
 }
 
-/* iOS sizes date inputs by their content unless told otherwise. */
-.shelf-editor .input {
+/* iOS sizes date inputs by their content, wider than the card on a phone,
+   unless told otherwise. Applies to every date field. */
+.shelf-editor .input,
+input[type='date'].input {
+  display: block;
+  box-sizing: border-box;
+  max-width: 100%;
   min-width: 0;
   min-height: 46px;
   -webkit-appearance: none;
   appearance: none;
+}
+
+/* Safari centres an empty date; keep it at the start like the other fields. */
+input[type='date'].input::-webkit-date-and-time-value {
+  text-align: start;
 }
 
 .shelf-editor-hint,
