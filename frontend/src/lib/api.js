@@ -94,7 +94,7 @@ async function postJson(path, body) {
  * Read a photo of a coffee bag and get back the setup fields to prefill.
  *
  * @param {File} file  The image the user picked.
- * @returns {Promise<object>} { found, bean_name, origin, process, roast, flavor_notes }
+ * @returns {Promise<object>} { found, bean_name, roaster, origin, process, roast, flavor_notes }
  */
 export async function scanBag(file) {
   const form = new FormData();
@@ -522,10 +522,10 @@ export const fetchTasteProfile = () =>
 export const fetchBeans = () =>
   getJson(`/api/beans?client_id=${encodeURIComponent(getClientId())}`, 'beans').catch(() => []);
 
-/** @param {{label, origin, process, roast, flavor_notes, roasted_on}} bean */
+/** @param {{label, roaster, origin, process, roast, flavor_notes, roasted_on}} bean */
 export const saveBean = async (bean) => (await send('POST', '/api/beans', bean)).bean;
 
-/** @param {{label, roasted_on}} changes */
+/** @param {{label, roaster, roasted_on}} changes */
 export const updateBean = async (id, changes) => (await send('PATCH', `/api/beans/${id}`, changes)).bean;
 
 export const deleteBean = (id) => send('DELETE', `/api/beans/${id}`);

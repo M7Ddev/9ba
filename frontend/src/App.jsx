@@ -106,7 +106,7 @@ export default function App() {
   const [openingId, setOpeningId] = useState(null);
   const recipeRef = useRef(null);
 
-  // { value } after a bag scan, so the shelf can offer to keep it. An object,
+  // { value, roaster } after a bag scan, so the shelf can offer to keep it. An object,
   // so scanning the same bag twice still counts as a new scan.
   const [scannedName, setScannedName] = useState(null);
 
@@ -244,7 +244,7 @@ export default function App() {
       roast: beans.roast,
       flavorNotes: beans.flavor_notes || current.flavorNotes,
     }));
-    setScannedName({ value: beans.bean_name ?? '' });
+    setScannedName({ value: beans.bean_name ?? '', roaster: beans.roaster ?? '' });
   }
 
   const backendReady = health?.ok === true && health?.key_configured === true;

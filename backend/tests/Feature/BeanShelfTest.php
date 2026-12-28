@@ -36,6 +36,19 @@ class BeanShelfTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_the_roastery_is_optional_and_survives_an_edit_that_does_not_mention_it(): void
+    {
+        $this->postJson('/api/beans', self::BAG)->assertCreated()->assertJsonPath('bean.roaster', '');
+
+        $id = $this->postJson('/api/beans', [...self::BAG, 'roaster' => '  محمصة   الاختبار '])
+            ->assertCreated()->assertJsonPath('bean.roaster', 'محمصة الاختبار')->json('bean.id');
+
+        $edit = ['client_id' => 'owner', 'label' => 'حراز'];
+        $this->patchJson("/api/beans/{$id}", $edit)->assertOk()->assertJsonPath('bean.roaster', 'محمصة الاختبار');
+        $this->patchJson("/api/beans/{$id}", [...$edit, 'roaster' => 'أخرى'])->assertOk()->assertJsonPath('bean.roaster', 'أخرى');
+        $this->patchJson("/api/beans/{$id}", [...$edit, 'roaster' => ''])->assertOk()->assertJsonPath('bean.roaster', '');
+    }
+
     public function test_one_persons_shelf_is_invisible_to_another(): void
     {
         $id = $this->postJson('/api/beans', self::BAG)->json('bean.id');
@@ -51,6 +64,7 @@ class BeanShelfTest extends TestCase
     {
         foreach ([
             ['label' => ''], ['label' => str_repeat('x', 61)], ['label' => "a\u{202E}b"],
+            ['roaster' => str_repeat('x', 61)], ['roaster' => "a\u{202E}b"],
             ['origin' => 'Mars'], ['process' => 'Magic'], ['roast' => 'Burnt'],
             ['roasted_on' => 'yesterday'], ['roasted_on' => '2099-01-01'], ['roasted_on' => '1999-01-01'],
             ['client_id' => 'bad id!'],

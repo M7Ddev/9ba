@@ -723,6 +723,7 @@ class GeminiAgent
             'Reply with ONE JSON object and nothing else — no prose, no markdown fences:',
             '{',
             '  "bean_name": string,     // the coffee\'s name or farm, "" if not shown',
+            '  "roaster": string,       // the roastery or brand that roasted it, "" if not shown',
             "  \"origin\": string,        // one of: {$origins}",
             "  \"process\": string,       // one of: {$processes}",
             "  \"roast\": string,         // one of: {$roasts}",
@@ -754,6 +755,7 @@ class GeminiAgent
         return [
             'found' => (bool) ($parsed['found'] ?? true),
             'bean_name' => mb_substr(trim((string) ($parsed['bean_name'] ?? '')), 0, 100),
+            'roaster' => mb_substr(trim((string) ($parsed['roaster'] ?? '')), 0, 60),
             'origin' => $this->constrain($parsed['origin'] ?? null, array_keys(config('coffee.origins')), 'Other'),
             'process' => $this->constrain($parsed['process'] ?? null, array_keys(config('coffee.processes')), 'Washed'),
             'roast' => $this->constrain($parsed['roast'] ?? null, config('coffee.roasts'), 'Medium'),

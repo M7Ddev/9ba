@@ -56,13 +56,14 @@ class BeanController extends Controller
         $bean = Bean::create([
             ...$validated,
             'label' => DisplayText::tidy($validated['label']),
+            'roaster' => DisplayText::tidy($validated['roaster'] ?? ''),
             'flavor_notes' => DisplayText::tidy($validated['flavor_notes'] ?? ''),
         ]);
 
         return response()->json(['bean' => $this->present($bean)], 201);
     }
 
-    /** PATCH /api/beans/{bean} — its label and roast date. */
+    /** PATCH /api/beans/{bean} — its label, roastery and roast date. */
     public function update(Request $request, int $bean): JsonResponse
     {
         $validated = $request->validate([
@@ -79,6 +80,11 @@ class BeanController extends Controller
         $record->update([
             'label' => DisplayText::tidy($validated['label']),
             'roasted_on' => $validated['roasted_on'] ?? null,
+            // Installed copies of the app from before this field do not send it;
+            // that must not erase it.
+            ...array_key_exists('roaster', $validated)
+                ? ['roaster' => DisplayText::tidy($validated['roaster'] ?? '')]
+                : [],
         ]);
 
         return response()->json(['bean' => $this->present($record)]);
@@ -111,6 +117,7 @@ class BeanController extends Controller
     {
         return [
             'label' => ['required', 'string', 'max:60', 'regex:'.DisplayText::PATTERN],
+            'roaster' => ['nullable', 'string', 'max:60', 'regex:'.DisplayText::PATTERN],
             // Tomorrow is allowed: the user's date can be ahead of the server's.
             'roasted_on' => ['nullable', 'date_format:Y-m-d', 'after:2015-01-01', 'before_or_equal:tomorrow'],
         ];
@@ -129,6 +136,8 @@ class BeanController extends Controller
         return [
             'id' => $bean->id,
             'label' => $bean->label,
+            // Null on a bag created moments ago without one.
+            'roaster' => $bean->roaster ?? '',
             'origin' => $bean->origin,
             'process' => $bean->process,
             'roast' => $bean->roast,

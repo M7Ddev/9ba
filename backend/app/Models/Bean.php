@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
  *
  * @property string $client_id
  * @property string $label What the user calls the bag
+ * @property string $roaster The roastery, '' if not given
  * @property string $origin
  * @property string $process
  * @property string $roast
@@ -21,6 +22,7 @@ class Bean extends Model
     protected $fillable = [
         'client_id',
         'label',
+        'roaster',
         'origin',
         'process',
         'roast',

@@ -37,6 +37,7 @@ class BeanScanTest extends TestCase
     {
         Http::fake(['*' => Http::response($this->scanTurn([
             'bean_name' => 'Yirgacheffe Kochere',
+            'roaster' => 'Test Roastery',
             'origin' => 'Ethiopia',
             'process' => 'Washed',
             'roast' => 'Light',
@@ -50,6 +51,7 @@ class BeanScanTest extends TestCase
             ->assertJsonPath('beans.origin', 'Ethiopia')
             ->assertJsonPath('beans.roast', 'Light')
             ->assertJsonPath('beans.bean_name', 'Yirgacheffe Kochere')
+            ->assertJsonPath('beans.roaster', 'Test Roastery')
             ->assertJsonPath('beans.flavor_notes', 'jasmine, bergamot, peach');
     }
 
@@ -99,6 +101,7 @@ class BeanScanTest extends TestCase
     {
         Http::fake(['*' => Http::response($this->scanTurn([
             'bean_name' => str_repeat('x', 500),
+            'roaster' => str_repeat('x', 500),
             'flavor_notes' => str_repeat('y', 500),
             'origin' => 'Kenya', 'process' => 'Washed', 'roast' => 'Medium', 'found' => true,
         ]))]);
@@ -107,6 +110,7 @@ class BeanScanTest extends TestCase
 
         // Must fit the limits the recipe endpoints validate against.
         $this->assertSame(100, mb_strlen($response->json('beans.bean_name')));
+        $this->assertSame(60, mb_strlen($response->json('beans.roaster')));
         $this->assertSame(200, mb_strlen($response->json('beans.flavor_notes')));
     }
 

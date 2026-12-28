@@ -28,7 +28,7 @@ function daysAgo(roastedOn, lang) {
 export default function BeanShelf({ t, lang, setup, onChange, scannedName }) {
   const [beans, setBeans] = useState([]);
   const [pickedId, setPickedId] = useState(null);
-  // null = closed; otherwise { id: null for a new bag, label, roastedOn }.
+  // null = closed; otherwise { id: null for a new bag, label, roaster, roastedOn }.
   const [editor, setEditor] = useState(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -42,7 +42,12 @@ export default function BeanShelf({ t, lang, setup, onChange, scannedName }) {
   useEffect(() => {
     if (scannedName === null) return;
     setPickedId(null);
-    setEditor({ id: null, label: scannedName.value.slice(0, LABEL_MAX), roastedOn: setup.roastedOn ?? '' });
+    setEditor({
+      id: null,
+      label: scannedName.value.slice(0, LABEL_MAX),
+      roaster: scannedName.roaster.slice(0, LABEL_MAX),
+      roastedOn: setup.roastedOn ?? '',
+    });
   }, [scannedName]);
 
   // A bag counts as picked only while the form still describes it.
@@ -105,7 +110,7 @@ export default function BeanShelf({ t, lang, setup, onChange, scannedName }) {
     }
 
     run(async () => {
-      const details = { label, roasted_on: editor.roastedOn || null };
+      const details = { label, roaster: editor.roaster.trim(), roasted_on: editor.roastedOn || null };
 
       if (editor.id === null) {
         const bean = await saveBean({
@@ -167,7 +172,7 @@ export default function BeanShelf({ t, lang, setup, onChange, scannedName }) {
           <button
             type="button"
             className="chip chip-add"
-            onClick={() => openEditor({ id: null, label: '', roastedOn: setup.roastedOn ?? '' })}
+            onClick={() => openEditor({ id: null, label: '', roaster: '', roastedOn: setup.roastedOn ?? '' })}
           >
             + {t.shelfAdd}
           </button>
@@ -179,6 +184,12 @@ export default function BeanShelf({ t, lang, setup, onChange, scannedName }) {
       {picked && editor === null && (
         <div className="shelf-picked">
           <span className="shelf-age">
+            {picked.roaster && (
+              <>
+                <bdi>{picked.roaster}</bdi>
+                {' · '}
+              </>
+            )}
             {picked.roasted_on ? `${t.roasted} ${daysAgo(picked.roasted_on, lang)}` : t.roastUnknown}
           </span>
           {confirming ? (
@@ -196,7 +207,12 @@ export default function BeanShelf({ t, lang, setup, onChange, scannedName }) {
                 type="button"
                 className="btn btn-ghost btn-small"
                 onClick={() =>
-                  openEditor({ id: picked.id, label: picked.label, roastedOn: picked.roasted_on ?? '' })
+                  openEditor({
+                    id: picked.id,
+                    label: picked.label,
+                    roaster: picked.roaster ?? '',
+                    roastedOn: picked.roasted_on ?? '',
+                  })
                 }
               >
                 {t.edit}
@@ -223,6 +239,18 @@ export default function BeanShelf({ t, lang, setup, onChange, scannedName }) {
               placeholder={t.beanNamePlaceholder}
               autoComplete="off"
               onChange={(event) => setEditor({ ...editor, label: event.target.value })}
+            />
+          </label>
+
+          <label className="field">
+            <span className="field-label">{t.roaster}</span>
+            <input
+              className="input"
+              type="text"
+              value={editor.roaster}
+              maxLength={LABEL_MAX}
+              autoComplete="off"
+              onChange={(event) => setEditor({ ...editor, roaster: event.target.value })}
             />
           </label>
 
